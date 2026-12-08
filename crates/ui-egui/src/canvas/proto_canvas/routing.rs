@@ -1,4 +1,4 @@
-//! Place prototype connections on the facing edges and fan them out at shared endpoints.
+//! Fan prototype curves out at their sources and join them at a single port per destination.
 
 use std::collections::HashMap;
 
@@ -14,6 +14,8 @@ enum Side {
 }
 
 impl Side {
+    const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Top, Self::Bottom];
+
     fn normal(self) -> Vec2 {
         match self {
             Self::Left => vec2(-1.0, 0.0),
@@ -61,6 +63,7 @@ fn facing(a: Rect, b: Rect) -> (Side, Side) {
 pub(super) struct Connection {
     pub source: NodeId,
     pub index: usize,
+    pub destination_id: NodeId,
     pub destination: Rect,
     pub points: [Pos2; 4],
 }
@@ -77,40 +80,44 @@ type Group = HashMap<(NodeId, Side), Vec<(usize, f32)>>;
 struct Ports {
     source: NodeId,
     index: usize,
-    bounds: [Rect; 2],
-    points: [Pos2; 2],
-    normals: [Vec2; 2],
+    destination_id: NodeId,
+    source_bounds: Rect,
+    destination: Rect,
+    start: Pos2,
+    leave: Side,
 }
 
-/// Assign both sets of ports before clipping or filtering. Panning and selecting then leave any
-/// paths that are still visible in the same places.
+/// Choose the destination's entry edge by the incoming routes that favor it. Assign ports
+/// before clipping or filtering so the shared arrow stays put as routes appear and disappear.
 pub(super) fn routes(edges: impl IntoIterator<Item = Edge>) -> Vec<Connection> {
     let mut routes = Vec::new();
     let mut sources = Group::new();
-    let mut destinations = Group::new();
+    let mut arrivals: HashMap<NodeId, [usize; 4]> = HashMap::new();
     for (source, index, a, dest, b) in edges {
         let (from, to) = facing(a, b);
         let rank = routes.len();
         sources.entry((source, from)).or_default().push((rank, from.along(b.center())));
-        destinations.entry((dest, to)).or_default().push((rank, to.along(a.center())));
-        routes.push(Ports { source, index, bounds: [a, b], points: [a.center(), b.center()], normals: [from.normal(), to.normal()] });
+        arrivals.entry(dest).or_default()[to as usize] += 1;
+        routes.push(Ports { source, index, destination_id: dest, source_bounds: a, destination: b, start: a.center(), leave: from });
     }
-    for (end, groups) in [sources, destinations].into_iter().enumerate() {
-        for ((_, side), mut members) in groups {
-            members.sort_by(|(a, px), (b, qx)| px.total_cmp(qx).then_with(|| a.cmp(b)));
-            let count = members.len();
-            for (rank, (i, _)) in members.into_iter().enumerate() {
-                let route = &mut routes[i];
-                route.points[end] = side.port(route.bounds[end], rank, count);
-            }
+    for ((_, side), mut members) in sources {
+        members.sort_by(|(a, px), (b, qx)| px.total_cmp(qx).then_with(|| a.cmp(b)));
+        let count = members.len();
+        for (rank, (i, _)) in members.into_iter().enumerate() {
+            let route = &mut routes[i];
+            route.start = side.port(route.source_bounds, rank, count);
         }
     }
     routes
         .into_iter()
-        .map(|Ports { source, index, bounds: [_, destination], points: [a, b], normals: [from, to] }| {
+        .map(|Ports { source, index, destination_id, destination, start: a, leave, .. }| {
+            let votes = arrivals[&destination_id];
+            let side = Side::ALL.into_iter().max_by_key(|s| votes[*s as usize]).unwrap_or(Side::Left);
+            let b = side.port(destination, 0, 1);
+            let (from, to) = (leave.normal(), side.normal());
             let gap = (b - a).dot(from);
             let bend = if gap > 0.0 && from == -to { (gap * 0.44).min(140.0) } else { (gap.abs() * 0.42).clamp(14.0, 140.0) };
-            Connection { source, index, destination, points: [a, a + from * bend, b + to * bend, b] }
+            Connection { source, index, destination_id, destination, points: [a, a + from * bend, b + to * bend, b] }
         })
         .collect()
 }
@@ -120,14 +127,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn connections_fan_out_into_facing_edges_and_need_a_visible_endpoint() {
+    fn connections_share_a_destination_port_and_need_a_visible_endpoint() {
         let frame = |x, y| Rect::from_min_size(pos2(x, y), vec2(100.0, 80.0));
         let target = frame(180.0, 240.0);
-        let routed = routes([(NodeId(3), 0, frame(220.0, 0.0), NodeId(9), target), (NodeId(2), 0, frame(180.0, 0.0), NodeId(9), target)]);
-        let [right, left] = routed.as_slice() else { panic!("expected both connections") };
+        let routed = routes([
+            (NodeId(3), 0, frame(220.0, 0.0), NodeId(9), target),
+            (NodeId(2), 0, frame(180.0, 0.0), NodeId(9), target),
+            (NodeId(4), 0, frame(40.0, 240.0), NodeId(9), target),
+            (NodeId(3), 1, frame(220.0, 0.0), NodeId(10), frame(370.0, 240.0)),
+        ]);
+        let [right, left, across, separate] = routed.as_slice() else { panic!("expected all connections") };
         assert_eq!(left.points[0].y, 80.0);
-        assert_eq!(left.points[3].y, target.top());
-        assert!(left.points[3].x < right.points[3].x, "arrival follows source order even with reverse insertion order");
+        assert_eq!(left.points[3], target.center_top());
+        assert_eq!(left.points[3], right.points[3]);
+        assert_eq!(left.points[3], across.points[3], "routes from different edges share the arrow");
+        assert_ne!(left.points[0], right.points[0], "routes still start at their respective sources");
+        assert_ne!(left.points[3], separate.points[3]);
         assert!(left.points[1].y > left.points[0].y && left.points[2].y < left.points[3].y);
 
         let middle = Rect::from_min_max(pos2(0.0, 110.0), pos2(400.0, 200.0));

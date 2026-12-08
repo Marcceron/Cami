@@ -281,11 +281,17 @@ pub fn draw(app: &FigApp, painter: &egui::Painter) {
         }
         painter.add(egui::epaint::CubicBezierShape::from_points_stroke(route.points, false, Color32::TRANSPARENT, stroke));
     }
-    // Keep markers above crossing lines so both ends remain recognizable.
-    for (route, hot, stroke) in draw_order {
+    // Keep markers above crossing lines. Draw each shared arrow once, taking its emphasis
+    // from the topmost visible connection to that destination.
+    for &(route, hot, _) in &draw_order {
         let radius = if hot { 4.5 } else { 3.5 };
         painter.circle(route.points[0], radius, accent, Stroke::new(1.25, Color32::WHITE));
-        arrow(painter, &route.points, Stroke::new(stroke.width.max(1.7), stroke.color));
+    }
+    let mut painted = HashSet::new();
+    for (route, _, stroke) in draw_order.into_iter().rev() {
+        if painted.insert(route.destination_id) {
+            arrow(painter, &route.points, Stroke::new(stroke.width.max(1.7), stroke.color));
+        }
     }
     match dragging {
         Some(d) => {
@@ -425,6 +431,18 @@ mod tests {
         assert_eq!(selected.iter().map(|route| route.source).collect::<Vec<_>>(), [source]);
         let unchanged = overview.iter().find(|route| route.source == source).unwrap();
         assert_eq!(selected[0].points, unchanged.points, "selecting a frame does not shift its routes");
+
+        let tip = unchanged.points[3];
+        let rendered = ui.frame_output(Vec::new());
+        let arrows = rendered
+            .shapes
+            .iter()
+            .filter(|shape| {
+                matches!(&shape.shape, Shape::Path(path)
+                if path.points.len() == 3 && path.points[1].distance(tip) < 0.1)
+            })
+            .count();
+        assert_eq!(arrows, 1, "both connections into the destination draw only one arrow");
     }
 
     /// A press on a connection handle takes the keyboard from the Pages list, as a press anywhere
