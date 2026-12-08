@@ -19,9 +19,11 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.20.0</string>
 	<key>CFBundleVersion</key>
-	<string>8</string>
+	<string>9</string>
 	<key>LSEnvironment</key>
 	<dict>
+		<key>FIGCRAFT_MANAGED_UPDATES</key>
+		<string>1</string>
 		<key>PATH</key>
 		<string>/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
 	</dict>

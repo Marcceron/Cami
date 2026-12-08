@@ -516,8 +516,9 @@ fn main() -> eframe::Result {
     if session.docs.is_empty() && opens_new_file(first_run, port.is_some()) && !offered && session.restore.joining().next().is_none() {
         let _ = session.execute("file.new", &json!({}));
     }
-    if nightly {
-        // The Launcher keeps the Nightly on the version it installed.
+    let managed_updates = std::env::var("FIGCRAFT_MANAGED_UPDATES").as_deref() == Ok("1");
+    if nightly || managed_updates {
+        // The Launcher and separately packaged builds manage their own updates.
         fig.disable_updates();
     } else {
         fig.set_startup_update_check(true);
