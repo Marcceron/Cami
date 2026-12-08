@@ -2,6 +2,7 @@
 //! act on, a "+" connection handle on selected layers that drags out a new Navigate interaction,
 //! and clicking a noodle to edit its interaction.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use egui::{Color32, CornerRadius, Id, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
@@ -11,6 +12,9 @@ use serde_json::{Value, json};
 use crate::{FigApp, RightTab};
 
 mod overlay_ghost;
+mod routing;
+
+use routing::Connection;
 
 const HANDLE_R: f32 = 7.0;
 
@@ -29,13 +33,6 @@ fn drag_id() -> Id {
     Id::unique("proto_canvas_drag")
 }
 
-/// One drawn connection.
-struct Noodle {
-    source: NodeId,
-    index: usize,
-    pts: [Pos2; 4],
-}
-
 fn active(app: &FigApp) -> bool {
     app.ui.right_tab == RightTab::Prototype && app.ui.present.is_none()
 }
@@ -44,15 +41,6 @@ fn active(app: &FigApp) -> bool {
 fn screen_rect(app: &FigApp, doc: &Document, id: NodeId) -> Option<Rect> {
     let b = doc.world_bounds(id)?;
     Some(Rect::from_min_max(app.to_screen(b.x0, b.y0), app.to_screen(b.x1, b.y1)))
-}
-
-/// Curve from `a` (a layer) to `b` (a frame): leaves the side facing the destination.
-fn curve_between(a: Rect, b: Rect) -> [Pos2; 4] {
-    let right = b.center().x >= a.center().x;
-    let (p0, p3) = if right { (a.right_center(), b.left_center()) } else { (a.left_center(), b.right_center()) };
-    let s = if right { 1.0 } else { -1.0 };
-    let dx = ((p3.x - p0.x).abs() * 0.5).max(40.0) * s;
-    [p0, p0 + vec2(dx, 0.0), p3 - vec2(dx, 0.0), p3]
 }
 
 /// The layers on `page` with interactions, in tree order, found once per document version (the
@@ -108,15 +96,22 @@ pub(crate) fn noodle_edges(ctx: &egui::Context, doc: &Arc<Document>, page: NodeI
     })
 }
 
-fn noodles(app: &FigApp, ctx: &egui::Context, doc: &Arc<Document>, page: NodeId) -> Vec<Noodle> {
+fn visible_connections(app: &FigApp, ctx: &egui::Context, doc: &Arc<Document>, page: NodeId, selection: &[NodeId]) -> Vec<Connection> {
     let edges = noodle_edges(ctx, doc, page);
-    let mut out = Vec::with_capacity(edges.len());
-    for &(id, k, dest) in edges.iter() {
-        let Some(from) = screen_rect(app, doc, id) else { continue };
-        let Some(to) = screen_rect(app, doc, dest) else { continue };
-        out.push(Noodle { source: id, index: k, pts: curve_between(from, to) });
-    }
-    out
+    let mut bounds = HashMap::new();
+    let routes = routing::routes(edges.iter().filter_map(|&(source, index, dest)| {
+        let a = (*bounds.entry(source).or_insert_with(|| screen_rect(app, doc, source)))?;
+        let b = (*bounds.entry(dest).or_insert_with(|| screen_rect(app, doc, dest)))?;
+        Some((source, index, a, dest, b))
+    }));
+    let chosen: HashSet<_> = selection.iter().copied().collect();
+    routes
+        .into_iter()
+        .filter(|r| {
+            r.has_endpoint_in(app.canvas.rect)
+                && (chosen.is_empty() || chosen.contains(&r.source) || doc.ancestors(r.source).iter().any(|p| chosen.contains(p)))
+        })
+        .collect()
 }
 
 fn bezier(p: &[Pos2; 4], t: f32) -> Pos2 {
@@ -135,6 +130,19 @@ fn bezier_distance(p: &[Pos2; 4], q: Pos2) -> f32 {
         prev = cur;
     }
     best
+}
+
+fn nearest_connection(routes: &[Connection], pos: Pos2) -> Option<usize> {
+    routes
+        .iter()
+        .enumerate()
+        .filter(|(_, connection)| Rect::from_points(&connection.points).expand(5.0).contains(pos))
+        .filter_map(|(i, connection)| {
+            let distance = bezier_distance(&connection.points, pos);
+            (distance < 5.0).then_some((i, distance))
+        })
+        .min_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(i, _)| i)
 }
 
 fn segment_distance(a: Pos2, b: Pos2, q: Pos2) -> f32 {
@@ -207,12 +215,13 @@ fn target_at(app: &FigApp, doc: &Document, page: NodeId, source: NodeId, p: Pos2
     frame_at(app, doc, page, p).filter(|f| doc.top_level_frame(source) != Some(*f)).map(Target::Navigate)
 }
 
-fn arrow(painter: &egui::Painter, pts: &[Pos2; 4], col: Color32) {
+fn arrow(painter: &egui::Painter, pts: &[Pos2; 4], stroke: Stroke) {
     let tip = pts[3];
-    let dir = (pts[3] - bezier(pts, 0.9)).normalized();
+    let dir = (pts[3] - pts[2]).normalized();
     let dir = if dir.is_finite() && dir.length() > 0.5 { dir } else { vec2(1.0, 0.0) };
     let n = vec2(-dir.y, dir.x);
-    painter.add(Shape::convex_polygon(vec![tip, tip - dir * 8.0 + n * 4.5, tip - dir * 8.0 - n * 4.5], col, Stroke::NONE));
+    let base = tip - dir * 8.0;
+    painter.add(Shape::line(vec![base + n * 4.5, tip, base - n * 4.5], stroke));
 }
 
 fn plus_handle(painter: &egui::Painter, c: Pos2, hot: bool) {
@@ -231,44 +240,52 @@ pub fn draw(app: &FigApp, painter: &egui::Painter) {
     let (doc, page, sel) = (&ds.doc, ds.page, &ds.selection);
     let ctx = painter.ctx();
     let open = crate::proto_panel::editor(ctx);
-    let hover = ctx.input(|i| i.pointer.hover_pos());
+    let hover = ctx.input(|i| i.pointer.hover_pos()).filter(|p| app.canvas.rect.contains(*p));
     let dragging: Option<Drag> = ctx.data(|d| d.get_temp(drag_id()));
     overlay_ghost::draw(app, painter, doc, page);
-    for nd in noodles(app, ctx, doc, page) {
-        let selected = sel.contains(&nd.source);
-        let is_open = open == Some((nd.source, nd.index));
-        let near = dragging.is_none() && hover.is_some_and(|q| bezier_distance(&nd.pts, q) < 5.0);
-        let col = if selected || is_open || near {
-            crate::theme::canvas_accent(painter.ctx())
-        } else {
-            crate::theme::canvas_accent(painter.ctx()).gamma_multiply(0.55)
-        };
-        let w = if is_open || near {
-            2.5
-        } else if selected {
-            2.0
-        } else {
-            1.5
-        };
-        // Destination outline for the selected layer's connections.
-        if (selected || is_open)
-            && let Some(dest) = doc
-                .node(nd.source)
-                .and_then(|n| n.interactions.get(nd.index))
-                .and_then(|it| figcraft_doc::proto::walk(&it.actions).find_map(|a| a.dest()))
-            && let Some(r) = screen_rect(app, doc, dest)
-        {
-            painter.rect_stroke(
-                r,
-                CornerRadius::ZERO,
-                Stroke::new(1.0, crate::theme::canvas_accent(painter.ctx()).gamma_multiply(0.7)),
-                StrokeKind::Outside,
+    let accent = crate::theme::canvas_accent(ctx);
+    let routes = visible_connections(app, ctx, doc, page, sel);
+    let near = hover.filter(|_| dragging.is_none()).and_then(|p| nearest_connection(&routes, p));
+    let mut draw_order: Vec<_> = routes
+        .iter()
+        .enumerate()
+        .map(|(i, route)| {
+            let hot = near == Some(i) || open == Some((route.source, route.index));
+            let dim = sel.is_empty() && !hot;
+            let color = if dim { accent.gamma_multiply(0.65) } else { accent };
+            let stroke = Stroke::new(
+                if hot {
+                    2.5
+                } else if dim {
+                    1.5
+                } else {
+                    1.8
+                },
+                color,
             );
+            (route, hot, stroke)
+        })
+        .collect();
+    draw_order.sort_by_key(|(_, hot, _)| *hot);
+    for &(route, hot, stroke) in &draw_order {
+        if hot || sel.contains(&route.source) {
+            painter.rect_stroke(route.destination, CornerRadius::ZERO, Stroke::new(1.0, accent.gamma_multiply(0.7)), StrokeKind::Outside);
         }
-        painter.add(egui::epaint::CubicBezierShape::from_points_stroke(nd.pts, false, Color32::TRANSPARENT, Stroke::new(w, col)));
-        painter.circle_filled(nd.pts[0], 3.5, col);
-        painter.circle_stroke(nd.pts[0], 3.5, Stroke::new(1.0, Color32::WHITE));
-        arrow(painter, &nd.pts, col);
+        if hot {
+            painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                route.points,
+                false,
+                Color32::TRANSPARENT,
+                Stroke::new(stroke.width + 2.0, Color32::from_black_alpha(135)),
+            ));
+        }
+        painter.add(egui::epaint::CubicBezierShape::from_points_stroke(route.points, false, Color32::TRANSPARENT, stroke));
+    }
+    // Keep markers above crossing lines so both ends remain recognizable.
+    for (route, hot, stroke) in draw_order {
+        let radius = if hot { 4.5 } else { 3.5 };
+        painter.circle(route.points[0], radius, accent, Stroke::new(1.25, Color32::WHITE));
+        arrow(painter, &route.points, Stroke::new(stroke.width.max(1.7), stroke.color));
     }
     match dragging {
         Some(d) => {
@@ -286,7 +303,7 @@ pub fn draw(app: &FigApp, painter: &egui::Painter) {
                 Color32::TRANSPARENT,
                 Stroke::new(2.0, crate::theme::canvas_accent(painter.ctx())),
             ));
-            arrow(painter, &pts, crate::theme::canvas_accent(painter.ctx()));
+            arrow(painter, &pts, Stroke::new(2.0, accent));
             plus_handle(painter, from, true);
         }
         None => {
@@ -366,11 +383,8 @@ pub fn input(app: &mut FigApp, ui: &egui::Ui, resp: &egui::Response) -> bool {
         ctx.data_mut(|m| m.insert_temp(drag_id(), Drag { source, from: app.to_page(from), pos }));
         return true;
     }
-    let hit = noodles(app, &ctx, &doc, page)
-        .into_iter()
-        .filter(|n| bezier_distance(&n.pts, pos) < 5.0)
-        .min_by(|a, b| bezier_distance(&a.pts, pos).total_cmp(&bezier_distance(&b.pts, pos)));
-    if let Some(n) = hit {
+    let routes = visible_connections(app, &ctx, &doc, page, &sel);
+    if let Some(n) = nearest_connection(&routes, pos).map(|i| &routes[i]) {
         app.session.set_selection(vec![n.source]);
         crate::proto_panel::open_editor(&ctx, Some((n.source, n.index)));
         return true;
@@ -384,6 +398,34 @@ pub fn input(app: &mut FigApp, ui: &egui::Ui, resp: &egui::Response) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_frames_show_the_connections_from_their_own_layers() {
+        let mut session = figcraft_engine::Session::new();
+        let mut frame = |x| {
+            let value = session.execute("frame.create", &json!({"x": x, "y": 0, "width": 120, "height": 160})).unwrap();
+            crate::present_tests::id(&value)
+        };
+        let (a, b, c) = (frame(0), frame(220), frame(440));
+        let source = crate::present_tests::id(
+            &session.execute("shape.rectangle", &json!({"parent": a, "x": 30, "y": 50, "width": 50, "height": 40})).unwrap(),
+        );
+        for (from, to) in [(source, b), (b, a), (c, b)] {
+            session.execute("proto.interaction.add", &json!({"ids": [from], "dest": to})).unwrap();
+        }
+        let mut ui = crate::present_tests::Ui::new(session);
+        ui.app.ui.right_tab = RightTab::Prototype;
+        ui.run("view.zoomFit", json!({}));
+        ui.frames(2, Vec::new);
+        let ds = ui.app.session.ds().unwrap();
+        let visible = |selection| visible_connections(&ui.app, &ui.ctx, &ds.doc, ds.page, selection);
+        let overview = visible(&[]);
+        assert_eq!(overview.len(), 3);
+        let selected = visible(&[a]);
+        assert_eq!(selected.iter().map(|route| route.source).collect::<Vec<_>>(), [source]);
+        let unchanged = overview.iter().find(|route| route.source == source).unwrap();
+        assert_eq!(selected[0].points, unchanged.points, "selecting a frame does not shift its routes");
+    }
 
     /// A press on a connection handle takes the keyboard from the Pages list, as a press anywhere
     /// else on the canvas does, so a later Delete can't take the page (#859).
@@ -469,10 +511,11 @@ mod tests {
     fn curves_leave_the_facing_side() {
         let a = Rect::from_min_size(pos2(0.0, 0.0), vec2(50.0, 20.0));
         let b = Rect::from_min_size(pos2(200.0, 100.0), vec2(100.0, 200.0));
-        let c = curve_between(a, b);
+        let routed = routing::routes([(NodeId(1), 0, a, NodeId(2), b), (NodeId(2), 0, b, NodeId(1), a)]);
+        let c = routed[0].points;
         assert_eq!(c[0], pos2(50.0, 10.0));
         assert_eq!(c[3], pos2(200.0, 200.0));
-        let back = curve_between(b, a);
+        let back = routed[1].points;
         assert_eq!(back[0], pos2(200.0, 200.0));
         assert_eq!(back[3], pos2(50.0, 10.0));
         assert!(bezier_distance(&c, bezier(&c, 0.5)) < 0.5);
