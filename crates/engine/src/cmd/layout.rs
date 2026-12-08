@@ -5,6 +5,7 @@
 mod sweep;
 
 use figcraft_doc::{GridTrack, LayoutMode, Sizing};
+use figcraft_layout::MAX_TRACKS;
 use serde_json::Value;
 
 use super::props::sizing;
@@ -21,6 +22,9 @@ pub fn specs() -> Vec<CommandSpec> {
             true,
             set_track
         ),
+        spec!("layout.addTrack", "Add grid track", "{ids?, axis: columns|rows}", true, add_track),
+        spec!("layout.removeTrack", "Remove grid track", "{ids?, axis: columns|rows, index (0-based)}", true, remove_track),
+        spec!("layout.moveTrack", "Move grid track", "{ids?, axis: columns|rows, from, to} (0-based indices)", true, move_track),
         spec!(
             "layout.fixSweep",
             "Tidy auto layout",
@@ -38,17 +42,18 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// Same cap the layout pass applies to grid track counts.
-const MAX_TRACKS: usize = 1000;
+fn columns(cmd: &str, p: &Value) -> Result<bool> {
+    match string(p, "axis").map(|a| a.to_ascii_lowercase()).as_deref() {
+        Some("columns" | "column" | "col" | "x") => Ok(true),
+        Some("rows" | "row" | "y") => Ok(false),
+        _ => Err(bad(cmd, "`axis` must be columns or rows")),
+    }
+}
 
 fn set_track(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "layout.setTrack";
     let ids = req_targets(CMD, s, p)?;
-    let columns = match string(p, "axis").map(|a| a.to_ascii_lowercase()).as_deref() {
-        Some("columns" | "column" | "col" | "x") => true,
-        Some("rows" | "row" | "y") => false,
-        _ => return Err(bad(CMD, "`axis` must be columns or rows")),
-    };
+    let columns = columns(CMD, p)?;
     let index = req_num(CMD, p, "index")?;
     let kind = get(p, "sizing").and_then(sizing).ok_or_else(|| bad(CMD, "`sizing` must be fixed, hug or fill"))?;
     let value = num(p, "value");
@@ -84,6 +89,166 @@ fn set_track(s: &mut Session, p: &Value) -> Result<Value> {
     ok()
 }
 
+fn add_track(s: &mut Session, p: &Value) -> Result<Value> {
+    change_track(s, p, "layout.addTrack", None)
+}
+
+fn remove_track(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "layout.removeTrack";
+    let index = req_num(CMD, p, "index")?;
+    if index.fract() != 0.0 || !(0.0..MAX_TRACKS as f64).contains(&index) {
+        return Err(bad(CMD, "`index` must be a valid 0-based track index"));
+    }
+    change_track(s, p, CMD, Some(index as usize))
+}
+
+fn move_track(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "layout.moveTrack";
+    let ids = req_targets(CMD, s, p)?;
+    let columns = columns(CMD, p)?;
+    let index = |key| -> Result<usize> {
+        let n = req_num(CMD, p, key)?;
+        if n.fract() == 0.0 && (0.0..MAX_TRACKS as f64).contains(&n) {
+            Ok(n as usize)
+        } else {
+            Err(bad(CMD, format!("`{key}` must be a valid 0-based track index")))
+        }
+    };
+    let (from, to) = (index("from")?, index("to")?);
+    let remap = |i| super::lists::moved_index(i, from, to);
+    let remap_span = |start: usize, len: usize| -> Result<u32> {
+        let end = start.saturating_add(len - 1);
+        // The permutation is increasing everywhere except at the moved track, so the extrema
+        // occur at an endpoint or at the moved track and its neighbours.
+        let (mut first, mut last) = (usize::MAX, 0);
+        for i in [start, end, from.saturating_sub(1), from, from + 1] {
+            if (start..=end).contains(&i) {
+                let at = remap(i);
+                first = first.min(at);
+                last = last.max(at);
+            }
+        }
+        if last - first + 1 != len {
+            return Err(bad(CMD, "This move would split a layer that spans multiple tracks"));
+        }
+        Ok(first as u32)
+    };
+    let doc = s.doc_mut()?;
+    for id in ids {
+        let g = figcraft_layout::grid_geometry(doc, id).ok_or_else(|| bad(CMD, format!("node {id} is not a grid auto layout frame")))?;
+        let count = if columns { g.columns.len() } else { g.rows.len() };
+        if from >= count || to >= count {
+            return Err(bad(CMD, "choose two existing tracks"));
+        }
+        if from == to {
+            continue;
+        }
+        let frame = doc.get_mut(id)?;
+        let children = frame.children.clone();
+        let Some(layout) = frame.layout.as_mut() else { return Err(bad(CMD, "grid frame has no layout")) };
+        let tracks = if columns {
+            &mut layout.column_tracks
+        } else {
+            // Moving an implicit row can leave a gap at the end. Keep that row available.
+            layout.grid_rows = count as u32;
+            &mut layout.row_tracks
+        };
+        if tracks.len() <= from.max(to) {
+            tracks.resize(from.max(to) + 1, GridTrack::default());
+        }
+        let range = &mut tracks[from.min(to)..=from.max(to)];
+        if from < to {
+            range.rotate_left(1);
+        } else {
+            range.rotate_right(1);
+        }
+        // Store the resolved cells after the permutation. This preserves empty cells and layers
+        // placed automatically in the old order, even when they move across another anchor.
+        for cell in g.cells {
+            let (column, row) = if columns {
+                (remap_span(cell.column, cell.column_span)?, cell.row as u32)
+            } else {
+                (cell.column as u32, remap_span(cell.row, cell.row_span)?)
+            };
+            let child = &mut doc.get_mut(cell.id)?.child_layout;
+            child.grid_column = Some(column);
+            child.grid_row = Some(row);
+        }
+        // Hidden layers are absent from resolved geometry, but their explicit cells still move.
+        for id in children {
+            let child = doc.get_mut(id)?;
+            if child.visible || child.child_layout.absolute {
+                continue;
+            }
+            let cl = &mut child.child_layout;
+            if columns {
+                if let Some(at) = cl.grid_column {
+                    cl.grid_column = Some(remap_span(at as usize, cl.column_span() as usize)?);
+                }
+            } else if let Some(at) = cl.grid_row {
+                cl.grid_row = Some(remap_span(at as usize, cl.row_span() as usize)?);
+            }
+        }
+    }
+    ok()
+}
+
+fn change_track(s: &mut Session, p: &Value, cmd: &str, remove: Option<usize>) -> Result<Value> {
+    let ids = req_targets(cmd, s, p)?;
+    let columns = columns(cmd, p)?;
+    let doc = s.doc_mut()?;
+    for id in ids {
+        let grid = figcraft_layout::grid_geometry(doc, id).ok_or_else(|| bad(cmd, format!("node {id} is not a grid auto layout frame")))?;
+        let count = if columns { grid.columns.len() } else { grid.rows.len() };
+        let frame = doc.get_mut(id)?;
+        let Some(layout) = frame.layout.as_mut() else { return Err(bad(cmd, "grid frame has no layout")) };
+        let (explicit, tracks) =
+            if columns { (&mut layout.grid_columns, &mut layout.column_tracks) } else { (&mut layout.grid_rows, &mut layout.row_tracks) };
+        if let Some(index) = remove {
+            if count <= 1 || index >= count {
+                return Err(bad(cmd, "choose an existing track and keep at least one on each axis"));
+            }
+            if index < *explicit as usize {
+                *explicit = (*explicit - 1).max(1);
+            }
+            if index < tracks.len() {
+                tracks.remove(index);
+            }
+            let children = frame.children.clone();
+            let occupied: std::collections::HashMap<_, _> = grid.cells.into_iter().map(|cell| (cell.id, cell)).collect();
+            for child in children {
+                let cl = &mut doc.get_mut(child)?.child_layout;
+                if cl.absolute {
+                    continue;
+                }
+                let (anchor, span) =
+                    if columns { (&mut cl.grid_column, &mut cl.grid_column_span) } else { (&mut cl.grid_row, &mut cl.grid_row_span) };
+                let position = occupied.get(&child).map(|cell| if columns { (cell.column, cell.column_span) } else { (cell.row, cell.row_span) });
+                let Some((start, length)) = position.or_else(|| anchor.map(|at| (at as usize, (*span).max(1) as usize))) else { continue };
+                if index < start && anchor.is_some() {
+                    *anchor = Some((start - 1) as u32);
+                } else if (start..start.saturating_add(length)).contains(&index) {
+                    if length > 1 {
+                        *span = (length - 1) as u32;
+                    } else if anchor.is_some() {
+                        // Its cell is gone; let the layer flow into a free cell instead.
+                        cl.grid_column = None;
+                        cl.grid_row = None;
+                    }
+                }
+            }
+        } else {
+            if count >= MAX_TRACKS {
+                return Err(bad(cmd, "the grid already has the maximum number of tracks"));
+            }
+            // The new track follows any implicit rows already used by the children.
+            *explicit = count as u32 + 1;
+            tracks.resize(*explicit as usize, GridTrack::default());
+        }
+    }
+    ok()
+}
+
 #[cfg(test)]
 mod tests {
     use figcraft_doc::{CrossAlign, Document, GridTrack, LayoutMode, Node, NodeId, Sizing};
@@ -97,6 +262,95 @@ mod tests {
 
     fn ex(s: &mut Session, cmd: &str, p: Value) -> Value {
         s.execute(cmd, &p).unwrap_or_else(|e| panic!("{cmd} {p}: {e}"))
+    }
+
+    #[test]
+    fn moving_tracks_keeps_cells_and_undo_restores_automatic_placement() {
+        let mut s = Session::new();
+        let frame = id(&ex(
+            &mut s,
+            "frame.create",
+            json!({"width": 240, "height": 200,
+            "props": {"layout": "grid", "columnTracks": [40, "auto", "2fr"], "gridRows": 1}}),
+        ));
+        let automatic = id(&ex(&mut s, "shape.rectangle", json!({"parent": frame, "width": 20, "height": 20})));
+        let spanning = id(&ex(
+            &mut s,
+            "shape.rectangle",
+            json!({"parent": frame, "width": 30, "height": 20,
+            "props": {"gridColumn": 0, "gridRow": 1, "gridColumnSpan": 2}}),
+        ));
+        let original = node(&s, frame).layout;
+
+        let split = json!({"ids": [frame], "axis": "columns", "from": 0, "to": 2});
+        assert!(s.execute("layout.moveTrack", &split).is_err());
+        assert_eq!(node(&s, frame).layout, original);
+
+        ex(&mut s, "layout.moveTrack", json!({"ids": [frame], "axis": "columns", "from": 2, "to": 0}));
+        assert_eq!(node(&s, frame).layout.unwrap().column_tracks, [GridTrack::fill(2.0), GridTrack::fixed(40.0), GridTrack::hug()]);
+        assert_eq!(node(&s, automatic).child_layout.grid_column, Some(1));
+        let cl = node(&s, spanning).child_layout;
+        assert_eq!((cl.grid_column, cl.column_span()), (Some(1), 2));
+        ex(&mut s, "layout.moveTrack", json!({"ids": [frame], "axis": "rows", "from": 1, "to": 0}));
+        assert_eq!(node(&s, automatic).child_layout.grid_row, Some(1));
+        assert_eq!(node(&s, spanning).child_layout.grid_row, Some(0));
+
+        s.undo().unwrap();
+        s.undo().unwrap();
+        assert_eq!(node(&s, frame).layout, original);
+        let cl = node(&s, automatic).child_layout;
+        assert_eq!((cl.grid_column, cl.grid_row), (None, None));
+    }
+
+    #[test]
+    fn grid_track_edits_preserve_layers_and_move_anchors_and_spans() {
+        let mut s = Session::new();
+        let frame = id(&ex(
+            &mut s,
+            "frame.create",
+            json!({"width": 240, "height": 200,
+                "props": {"layout": "grid", "columnTracks": [40, 60, 80], "gridRows": 4}
+            }),
+        ));
+        let spanning = id(&ex(
+            &mut s,
+            "shape.rectangle",
+            json!({"parent": frame, "width": 30, "height": 20,
+                "props": {"gridColumn": 0, "gridRow": 0, "gridColumnSpan": 2}
+            }),
+        ));
+        let removed = id(&ex(
+            &mut s,
+            "shape.rectangle",
+            json!({"parent": frame, "width": 30, "height": 20,
+                "props": {"gridColumn": 1, "gridRow": 1}
+            }),
+        ));
+        let shifted = id(&ex(
+            &mut s,
+            "shape.rectangle",
+            json!({"parent": frame, "width": 30, "height": 20,
+                "props": {"gridColumn": 2, "gridRow": 2}
+            }),
+        ));
+        let original = node(&s, frame);
+        ex(&mut s, "layout.removeTrack", json!({"ids": [frame], "axis": "columns", "index": 1}));
+        let layout = node(&s, frame).layout.unwrap();
+        assert_eq!(layout.column_tracks, [GridTrack::fixed(40.0), GridTrack::fixed(80.0)]);
+        assert_eq!(node(&s, spanning).child_layout.column_span(), 1);
+        assert_eq!(node(&s, shifted).child_layout.grid_column, Some(1));
+        assert_eq!(node(&s, removed).child_layout.grid_column, None);
+        assert_eq!(node(&s, removed).parent, Some(frame));
+        assert_eq!(node(&s, frame).children, original.children);
+
+        s.undo().unwrap();
+        assert_eq!(node(&s, frame).layout, original.layout);
+        assert_eq!(node(&s, spanning).child_layout.column_span(), 2);
+        ex(&mut s, "layout.addTrack", json!({"ids": [frame], "axis": "rows"}));
+        assert_eq!(node(&s, frame).layout.unwrap().grid_rows, 5);
+        ex(&mut s, "layout.removeTrack", json!({"ids": [frame], "axis": "rows", "index": 0}));
+        assert_eq!(node(&s, frame).layout.unwrap().grid_rows, 4);
+        assert_eq!(node(&s, shifted).child_layout.grid_row, Some(1));
     }
 
     fn node(s: &Session, id: NodeId) -> Node {

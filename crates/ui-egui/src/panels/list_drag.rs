@@ -123,9 +123,21 @@ impl ListDrag {
     /// After the rows: while dragging, the insertion line and the dragged label; on release over
     /// the list, the move as `(from, to)` model indices (for `fill.move` and friends).
     pub fn finish(self, ui: &mut Ui) -> Option<(usize, usize)> {
+        self.finish_with_clip(ui, None)
+    }
+
+    /// A virtualized list clips the drop to its viewport.
+    pub fn finish_visible(self, ui: &mut Ui) -> Option<(usize, usize)> {
+        self.finish_with_clip(ui, Some(ui.clip_rect()))
+    }
+
+    fn finish_with_clip(self, ui: &mut Ui, clip: Option<Rect>) -> Option<(usize, usize)> {
         let from = self.dragging?;
         let (pos, released) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.any_released()));
-        let target = pos.and_then(|p| drop_slot(&self.rows, from, p, self.reversed));
+        let target = pos.filter(|p| clip.is_none_or(|r| r.contains(*p))).and_then(|p| match clip {
+            Some(_) if !self.reversed => drop_slot_inner(&self.rows, from, p, false, true),
+            _ => drop_slot(&self.rows, from, p, self.reversed),
+        });
         if let Some((_, y)) = target
             && let Some(span) = self.span()
         {
@@ -153,6 +165,10 @@ impl ListDrag {
 /// first when `reversed`): its new model index and the insertion line's y. None outside the list
 /// (half a row of slack above and below) or where it would stay put.
 fn drop_slot(rows: &[(usize, Rect)], from: usize, p: egui::Pos2, reversed: bool) -> Option<(usize, f32)> {
+    drop_slot_inner(rows, from, p, reversed, false)
+}
+
+fn drop_slot_inner(rows: &[(usize, Rect)], from: usize, p: egui::Pos2, reversed: bool, virtualized: bool) -> Option<(usize, f32)> {
     let (first, last) = (rows.first()?.1, rows.last()?.1);
     let slack = first.height().min(last.height()) / 2.0;
     let area = Rect::from_min_max(pos2(first.min.x.min(last.min.x), first.min.y - slack), pos2(first.max.x.max(last.max.x), last.max.y + slack));
@@ -160,10 +176,21 @@ fn drop_slot(rows: &[(usize, Rect)], from: usize, p: egui::Pos2, reversed: bool)
         return None;
     }
     let n = rows.len();
-    let shown = rows.iter().position(|(i, _)| *i == from)?;
     // The gap under the pointer: how many rows sit above it.
     let gap = rows.iter().filter(|(_, r)| r.center().y < p.y).count();
-    if gap == shown || gap == shown + 1 {
+    let to = if virtualized {
+        // In a virtualized list the source may have scrolled out of the laid-out rows.
+        let boundary = rows.get(gap).map_or_else(|| rows[n - 1].0 + 1, |r| r.0);
+        if boundary > from { boundary - 1 } else { boundary }
+    } else {
+        let shown = rows.iter().position(|(i, _)| *i == from)?;
+        if gap == shown || gap == shown + 1 {
+            return None;
+        }
+        let at = if gap > shown { gap - 1 } else { gap };
+        if reversed { n - 1 - at } else { at }
+    };
+    if to == from {
         return None;
     }
     let y = match (gap.checked_sub(1).and_then(|g| rows.get(g)), rows.get(gap)) {
@@ -171,9 +198,7 @@ fn drop_slot(rows: &[(usize, Rect)], from: usize, p: egui::Pos2, reversed: bool)
         (None, _) => first.min.y,
         (_, None) => last.max.y,
     };
-    // Shown position once moved, then its model index.
-    let at = if gap > shown { gap - 1 } else { gap };
-    Some((if reversed { n - 1 - at } else { at }, y))
+    Some((to, y))
 }
 
 /// Keep per-row flags (`Id::unique((salt, index))`, e.g. an open settings section) with their rows

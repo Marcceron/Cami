@@ -413,8 +413,8 @@ pub struct Overlay {
     pub insert_line: Option<[f64; 4]>,
     /// The instance an Alt-drop of a component from the Assets panel would swap (highlighted).
     pub swap_target: Option<NodeId>,
-    /// Auto layout grid cell a drag would drop into (x0, y0, x1, y1).
-    pub drop_cell: Option<[f64; 4]>,
+    /// Page-space corners of the grid cell occupied by the dragged layer in the preview.
+    pub drop_cell: Option<[Point; 4]>,
     /// Vector edit mode: what the pointer is over, the lasso being drawn and the closed area the
     /// paint bucket would fill (page-space polygons).
     pub vector_hover: Option<crate::vectoredit::VHit>,

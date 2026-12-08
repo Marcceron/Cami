@@ -1,5 +1,5 @@
-//! FigCraft's icon set, drawn in code from simple primitives on a 16×16 grid. Original artwork
-//! (MIT OR Apache-2.0): no third-party icons are used anywhere.
+//! FigCraft's icon set, drawn in code from simple primitives on a 16×16 grid. The original artwork
+//! (MIT OR Apache-2.0) also supplies the specialist and fallback marks of the packaged edition.
 //!
 //! The grid is pixel-exact at 16 px: 1-unit strokes sit on half coordinates (pixel centres) and
 //! fills on whole ones. Larger boxes scale by whole steps and smaller ones are hinted: straight
@@ -24,6 +24,7 @@ macro_rules! icons {
 }
 
 mod draw;
+pub(crate) mod phosphor;
 
 pub use draw::{paint, paint_outlines};
 

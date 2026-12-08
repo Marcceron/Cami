@@ -182,6 +182,13 @@ impl P<'_> {
 
 /// Paint `icon` centred in `rect` (a 16-unit glyph scaled to fit) in `color`.
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
+    if icon == Icon::Logo && crate::appearance::app_icon().is_some() && crate::theme::paint_brand_icon(painter, rect) {
+        return;
+    }
+    if super::phosphor::paint(painter, rect, icon, color) {
+        return;
+    }
+    let rect = if crate::appearance::assets().phosphor.is_some() { rect.shrink(rect.width().min(rect.height()) * 0.07) } else { rect };
     let ppp = painter.ctx().pixels_per_point();
     let px = 1.0 / ppp;
     // Physical pixels per grid unit: whole steps from 16 px up (quarter steps on fractional

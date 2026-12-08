@@ -325,7 +325,7 @@ impl Session {
                 let ids = ids.clone();
                 let dup = *duplicate;
                 let page = self.page()?;
-                let mut drop_cell = None;
+                let mut grid_drop = None;
                 let mut drop_target = None;
                 let mut in_flow = false;
                 // Placed in a row or column: (is it a column, its gap) for the insertion line.
@@ -382,11 +382,11 @@ impl Session {
                                 doc.reparent(*m, target, None)?;
                             }
                         }
-                        if let (Some(first), Some((col, row, rect))) = (moving.first().copied(), cell) {
+                        if let (Some(first), Some((col, row, _))) = (moving.first().copied(), cell) {
                             let cl = &mut doc.get_mut(first)?.child_layout;
                             cl.grid_column = Some(col);
                             cl.grid_row = Some(row);
-                            drop_cell = Some(rect);
+                            grid_drop = Some((target, first));
                         } else if mode != LayoutMode::Grid {
                             let mut kids: Vec<NodeId> = doc.get(target)?.children.iter().copied().filter(|c| !moving.contains(c)).collect();
                             for (k, m) in moving.iter().enumerate() {
@@ -477,7 +477,9 @@ impl Session {
                     let off = if gap.is_finite() { (gap / 2.0).clamp(3.0, 24.0) } else { 3.0 };
                     self.doc().ok()?.bounds_of(&placed).map(|b| crate::drop::line_before(b, vertical, off))
                 });
-                self.tool.overlay.drop_cell = drop_cell;
+                // Resolve the outline after preview layout settles: Hug tracks and spanned
+                // cells can have different bounds from the original cell used for hit testing.
+                self.tool.overlay.drop_cell = grid_drop.and_then(|(frame, child)| crate::drop::grid_drop_outline(self.doc().ok()?, frame, child));
                 self.tool.overlay.drop_target = drop_target;
                 self.tool.overlay.stamp_target = self.dragged_stamp_target(&placed);
                 self.tool.overlay.cursor = if self.refused(&placed, true) {

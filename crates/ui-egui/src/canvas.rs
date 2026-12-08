@@ -43,6 +43,7 @@ pub mod comments;
 pub mod cursors;
 pub mod frame_labels;
 pub mod frame_stats;
+pub(crate) mod grid_tracks;
 pub mod guides;
 pub mod handles;
 pub(crate) mod ink_bar;
@@ -644,6 +645,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
     }
     crate::dev_mode::draw(app, &painter);
     crate::handles::draw(app, &painter);
+    grid_tracks::show(app, ui, &painter);
     crate::board_facilitate::badges(app, &painter);
     crate::board_bar::stamp_author(app, &painter, ctx.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)));
     crate::stamp_wheel::emotes(app, &painter, &ctx);

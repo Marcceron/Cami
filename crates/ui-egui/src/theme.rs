@@ -19,6 +19,8 @@ pub struct Tokens {
     pub text_tertiary: Color32,
     pub icon: Color32,
     pub icon_secondary: Color32,
+    /// Neutral glyphs beside layer names on regular and selected rows.
+    pub layer_icon: Color32,
     pub hover: Color32,
     pub pressed: Color32,
     pub field: Color32,
@@ -33,6 +35,8 @@ pub struct Tokens {
     /// for text) on the panel, on a hovered row and on `component_row`. The canvas keeps
     /// [`COMPONENT`] for its outlines and labels.
     pub component: Color32,
+    /// The component tint softened for glyphs in the Layers panel.
+    pub component_layer_icon: Color32,
     /// A selected component's row in the Layers panel.
     pub component_row: Color32,
     /// The rows inside a selected component: a tone of its row (`selected_row_child` is the plain
@@ -117,6 +121,7 @@ impl Tokens {
             text_tertiary: Color32::from_rgb(0x84, 0x84, 0x84),
             icon: Color32::from_rgb(0x1E, 0x1E, 0x1E),
             icon_secondary: Color32::from_rgb(0x75, 0x75, 0x75),
+            layer_icon: Color32::from_gray(0x75),
             hover: Color32::from_rgb(0xF5, 0xF5, 0xF5),
             pressed: Color32::from_rgb(0xE6, 0xE6, 0xE6),
             field: Color32::from_rgb(0xF5, 0xF5, 0xF5),
@@ -131,6 +136,7 @@ impl Tokens {
             // A shade darker than the canvas purple: 5.5:1 on white, 4.7:1 on the selected
             // component row and 5.0:1 on a hovered row (the canvas purple reaches 3.8:1 and 4.1:1).
             component: Color32::from_rgb(0x86, 0x38, 0xF0),
+            component_layer_icon: Color32::from_rgb(0x96, 0x50, 0xF2),
             component_row: Color32::from_rgb(0xF1, 0xE9, 0xFF),
             component_row_child: Color32::from_rgb(0xF8, 0xF4, 0xFF),
             danger: Color32::from_rgb(0xF2, 0x48, 0x22),
@@ -166,6 +172,7 @@ impl Tokens {
             // White, as the text beside them.
             icon: Color32::WHITE,
             icon_secondary: Color32::from_rgb(0xD0, 0xD0, 0xD0),
+            layer_icon: Color32::from_gray(0xA6),
             hover: Color32::from_rgb(0x38, 0x38, 0x38),
             pressed: Color32::from_rgb(0x44, 0x44, 0x44),
             field: Color32::from_rgb(0x38, 0x38, 0x38),
@@ -179,6 +186,7 @@ impl Tokens {
             // 5.4:1 on the panel, 4.6:1 on the selected component row, 4.5:1 on a hovered row
             // (the canvas purple reaches 3.1:1 and 2.7:1, #1903).
             component: Color32::from_rgb(0xD2, 0x7C, 0xFF),
+            component_layer_icon: Color32::from_rgb(0xBD, 0x70, 0xE6),
             component_row: Color32::from_rgb(0x3E, 0x30, 0x52),
             component_row_child: Color32::from_rgb(0x36, 0x2B, 0x47),
             danger: Color32::from_rgb(0xF2, 0x48, 0x22),
@@ -254,7 +262,12 @@ pub(crate) const SCROLL_HANDLE_HOVER_OPACITY: f32 = 0.7;
 /// not a capsule.
 pub(crate) const PANEL_RADIUS: u8 = 8;
 /// Corner radius of menus, popups and flyouts.
-pub(crate) const MENU_RADIUS: u8 = 6;
+pub(crate) const MENU_RADIUS: u8 = 10;
+/// Corner radius of closed dropdown fields.
+pub(crate) const DROPDOWN_RADIUS: u8 = 8;
+/// Dark surface and outline for brief notifications in both themes.
+pub(crate) const TOAST_FILL: Color32 = Color32::from_gray(0x2C);
+pub(crate) const TOAST_BORDER: Color32 = Color32::from_gray(0x60);
 /// Corner radius of buttons, fields and the rows inside menus.
 pub(crate) const CONTROL_RADIUS: u8 = 5;
 
@@ -312,7 +325,7 @@ pub fn on_dark<R>(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui) -> R) -> R {
     r
 }
 
-/// UI fonts: Inter and the Archivo wordmark (from the craft-fonts build input) when present;
+/// UI fonts: use the packaged appearance faces or Inter, plus the Archivo wordmark when present;
 /// otherwise egui's defaults. With
 /// `system`, also system faces for scripts those lack (Hebrew, joined Arabic, Ethiopic, the Indic
 /// scripts and the others [`crate::bidi::script_fallbacks`] names) so names in them show,
@@ -324,8 +337,13 @@ pub fn on_dark<R>(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui) -> R) -> R {
 pub fn install_fonts(ctx: &Context, system: bool, cjk: u8) {
     let mut fonts = FontDefinitions::default();
     let find = |family: &str, style: &str| figcraft_text::CRAFT_FONTS.iter().find(|f| f.family == family && f.style == style).map(|f| f.bytes);
-    let regular = find("Inter", "Regular");
-    let semibold = find("Inter", "SemiBold").or_else(|| find("Inter", "Bold"));
+    let appearance = crate::appearance::assets();
+    let regular = appearance.regular.as_deref().or_else(|| find("Inter", "Regular"));
+    let semibold = appearance.semibold.as_deref().or_else(|| find("Inter", "SemiBold")).or_else(|| find("Inter", "Bold"));
+    if let Some(icons) = appearance.phosphor.as_deref() {
+        fonts.font_data.insert("phosphor-light".into(), Arc::new(FontData::from_static(icons)));
+        fonts.families.insert(crate::icons::phosphor::family(), vec!["phosphor-light".into()]);
+    }
     if let Some(r) = regular {
         fonts.font_data.insert("inter".into(), Arc::new(FontData::from_static(r)));
         if let Some(list) = fonts.families.get_mut(&FontFamily::Proportional) {
@@ -488,25 +506,31 @@ pub fn paint_wordmark(painter: &egui::Painter, left_center: egui::Pos2, size: f3
     painter.text(egui::pos2(left_center.x + fig_width, left_center.y), egui::Align2::LEFT_CENTER, "Craft", font, t.accent_text);
 }
 
-/// Paint the owner's original chameleon icon from the existing app asset.
+/// Paint the current edition's mark, or the original bundled mark in standard builds.
 pub fn paint_app_icon(ui: &egui::Ui, rect: egui::Rect) {
-    static ICON: OnceLock<Option<egui::ColorImage>> = OnceLock::new();
-    let image = ICON.get_or_init(|| {
-        let rgba = image::load_from_memory(include_bytes!("../../../assets/app-icon/figcraft-64.png")).ok()?.to_rgba8();
-        Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
-    });
-    let Some(image) = image else {
+    if !paint_brand_icon(ui.painter(), rect) {
         ui.painter().rect_filled(rect, egui::CornerRadius::same(5), BRAND);
         crate::icons::paint(ui.painter(), rect.shrink(rect.width() * 0.22), crate::icons::Icon::Logo, ACCENT_ON);
-        return;
-    };
-    let id = egui::Id::unique("figcraft_original_app_icon");
-    let texture = ui.ctx().data(|data| data.get_temp::<egui::TextureHandle>(id)).unwrap_or_else(|| {
-        let texture = ui.ctx().load_texture("figcraft-original-app-icon", image.clone(), egui::TextureOptions::LINEAR);
-        ui.ctx().data_mut(|data| data.insert_temp(id, texture.clone()));
+    }
+}
+
+pub(crate) fn paint_brand_icon(painter: &egui::Painter, rect: egui::Rect) -> bool {
+    static ICON: OnceLock<Option<egui::ColorImage>> = OnceLock::new();
+    let image = ICON.get_or_init(|| {
+        let bytes = crate::appearance::app_icon().unwrap_or(include_bytes!("../../../assets/app-icon/figcraft-64.png"));
+        let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
+        Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+    });
+    let Some(image) = image else { return false };
+    let id = egui::Id::unique("figcraft_app_icon");
+    let ctx = painter.ctx();
+    let texture = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)).unwrap_or_else(|| {
+        let texture = ctx.load_texture("figcraft-app-icon", image.clone(), egui::TextureOptions::LINEAR);
+        ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
         texture
     });
-    ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    painter.image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    true
 }
 
 pub fn regular(size: f32) -> FontId {

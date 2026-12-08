@@ -269,6 +269,13 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
         }
     });
     ui.painter().line_segment([tabs.left_bottom(), tabs.right_bottom()], Stroke::new(1.0, t.border));
+    if app.ui.right_tab == RightTab::Design
+        && !matches!(app.session.tool.tool, figcraft_engine::ToolId::Frame | figcraft_engine::ToolId::Comment)
+        && crate::layout_panel::grid_tracks_panel(app, ui)
+    {
+        return;
+    }
+    app.ui.grid_tracks = None;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
         if app.session.tool.tool == figcraft_engine::ToolId::Comment {
@@ -1147,10 +1154,14 @@ fn constraint_dropdowns(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], c: SelCon
     let h = c.horizontal.map(|h| format!("{h:?}")).unwrap_or_else(|| "Mixed".into());
     let resp = widgets::dropdown(ui, tr(&pretty(&h)), col, None);
     menu_popup(&resp).show(|ui| {
-        for (l, v) in
-            [(tr("Left"), "left"), (tr("Right"), "right"), (tr("Left & right"), "leftRight"), (tr("Center"), "center"), (tr("Scale"), "scale")]
-        {
-            if menu_item(ui, l, "") {
+        for (l, v, icon) in [
+            (tr("Left"), "left", Icon::AlignLeft),
+            (tr("Right"), "right", Icon::AlignRight),
+            (tr("Left & right"), "leftRight", Icon::PaddingH),
+            (tr("Center"), "center", Icon::AlignHCenter),
+            (tr("Scale"), "scale", Icon::Scale),
+        ] {
+            if menu_icon_item(ui, Some(icon), Some(h.eq_ignore_ascii_case(v)), l, "") {
                 app.set_props(ids, json!({"constraints": {"horizontal": v}}));
                 ui.close();
             }
@@ -1160,10 +1171,14 @@ fn constraint_dropdowns(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], c: SelCon
     let v = c.vertical.map(|v| format!("{v:?}")).unwrap_or_else(|| "Mixed".into());
     let resp = widgets::dropdown(ui, tr(&pretty(&v)), col, None);
     menu_popup(&resp).show(|ui| {
-        for (l, val) in
-            [(tr("Top"), "top"), (tr("Bottom"), "bottom"), (tr("Top & bottom"), "topBottom"), (tr("Center"), "center"), (tr("Scale"), "scale")]
-        {
-            if menu_item(ui, l, "") {
+        for (l, val, icon) in [
+            (tr("Top"), "top", Icon::AlignTop),
+            (tr("Bottom"), "bottom", Icon::AlignBottom),
+            (tr("Top & bottom"), "topBottom", Icon::PaddingV),
+            (tr("Center"), "center", Icon::AlignVCenter),
+            (tr("Scale"), "scale", Icon::Scale),
+        ] {
+            if menu_icon_item(ui, Some(icon), Some(v.eq_ignore_ascii_case(val)), l, "") {
                 app.set_props(ids, json!({"constraints": {"vertical": val}}));
                 ui.close();
             }

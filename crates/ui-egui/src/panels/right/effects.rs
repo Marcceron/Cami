@@ -1,4 +1,4 @@
-use super::menu::{context_popup, menu_check, menu_item, menu_popup, row, row_context_menu, row_rect, row_target};
+use super::menu::{context_popup, menu_check, menu_icon_item, menu_item, menu_popup, row, row_context_menu, row_rect, row_target};
 use super::{
     Blur, BlurType, Document, Effect, EffectKind, FieldEdit, FigApp, Glass, GridAlign, GridKind, Icon, Id, LayoutGrid, Lead, ListDrag,
     MAX_BLUR_RADIUS, NodeId, Noise, NoiseMode, Paint, Sense, Shadow, StyleSlot, Texture, Ui, VariableType, common, icons, json, move_flags,
@@ -433,8 +433,12 @@ pub(super) fn grids(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId
             let w = ui.available_width() - 60.0;
             let resp = widgets::dropdown(ui, &grid_label(g), w, None);
             menu_popup(&resp).width(220.0).show(|ui| {
-                for (l, kind) in [(tr("Grid"), GridKind::Grid), (tr("Columns"), GridKind::Columns), (tr("Rows"), GridKind::Rows)] {
-                    if menu_item(ui, l, "") {
+                for (l, kind, icon) in [
+                    (tr("Grid"), GridKind::Grid, Icon::Grid),
+                    (tr("Columns"), GridKind::Columns, Icon::LayoutH),
+                    (tr("Rows"), GridKind::Rows, Icon::LayoutV),
+                ] {
+                    if menu_icon_item(ui, Some(icon), Some(g.kind == kind), l, "") {
                         let fresh = match kind {
                             GridKind::Grid => LayoutGrid::default(),
                             GridKind::Columns => LayoutGrid::columns(),

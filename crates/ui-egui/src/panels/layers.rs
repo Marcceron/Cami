@@ -1092,17 +1092,14 @@ fn is_component(kind: &NodeKind) -> bool {
     matches!(kind, NodeKind::Component { .. } | NodeKind::ComponentSet { .. } | NodeKind::Instance { .. })
 }
 
-/// A row's icon or name colour: the theme's component tint when shown (it reads at AA on the
-/// panel and on the selected row, where the canvas purple doesn't, #1903), else `normal` or, when
-/// hidden, `faded` (halving the tint's alpha would drop it to about 2.2:1, under the 3:1 floor
-/// for dim text).
-fn row_color(t: &Tokens, component: bool, shown: bool, normal: Color32, faded: Color32) -> Color32 {
+/// Keep component names identifiable on both regular and selected rows.
+fn row_name_color(t: &Tokens, component: bool, shown: bool) -> Color32 {
     if !shown {
-        faded
+        t.text_tertiary
     } else if component {
         t.component
     } else {
-        normal
+        t.text
     }
 }
 
@@ -1321,7 +1318,7 @@ fn eye_lock(
     let er = Rect::from_center_size(pos2(fx(rr.max.x - 14.0), r.center().y), vec2(20.0, 20.0));
     let lr = Rect::from_center_size(pos2(fx(rr.max.x - 36.0), r.center().y), vec2(20.0, 20.0));
     if show_eye {
-        icons::paint(ui.painter(), er.shrink(3.0), if hidden { Icon::EyeOff } else { Icon::Eye }, t.icon_secondary);
+        icons::paint(ui.painter(), er.shrink(3.0), if hidden { Icon::EyeOff } else { Icon::Eye }, t.layer_icon);
     }
     if show_eye && !dev {
         let eresp = ui.interact(er, ui.scope_id().with(("eye", row.id)), Sense::click_and_drag());
@@ -1334,7 +1331,7 @@ fn eye_lock(
         }
     }
     if show_lock {
-        let col = if locked || !row.locked_above { t.icon_secondary } else { t.text_tertiary };
+        let col = if locked || !row.locked_above { t.layer_icon } else { t.text_tertiary };
         icons::paint(ui.painter(), lr.shrink(3.0), if locked || row.locked_above { Icon::Lock } else { Icon::Unlock }, col);
     }
     if show_lock && !dev {
@@ -1568,7 +1565,7 @@ fn layers(app: &mut FigApp, ui: &mut Ui) {
                 let tresp = ui.interact(tri, ui.scope_id().with(("tri", row.id)), Sense::click());
                 let open = app.ui.expanded.contains(&row.id);
                 a11y::button(&tresp, if open { tr("Collapse") } else { tr("Expand") });
-                icons::paint(ui.painter(), tri.shrink(1.0), crate::widgets::disclosure_icon(open, rtl), t.icon_secondary);
+                icons::paint(ui.painter(), tri.shrink(1.0), crate::widgets::disclosure_icon(open, rtl), t.layer_icon);
                 if tresp.clicked() {
                     if ui.input(|i| i.modifiers.alt) {
                         deep = Some((row.id, !open));
@@ -1579,7 +1576,13 @@ fn layers(app: &mut FigApp, ui: &mut Ui) {
             }
             let icon = node_icon(&doc, row.id);
             let shown = n.visible && !row.dimmed;
-            let icon_col = row_color(&t, is_comp || icon == Icon::Slot, shown, t.icon, t.text_tertiary);
+            let icon_col = if !shown {
+                t.text_tertiary
+            } else if is_comp {
+                t.component_layer_icon
+            } else {
+                t.layer_icon
+            };
             let icon_rect = Rect::from_center_size(pos2(fx(x0 + 22.0), r.center().y), vec2(14.0, 14.0));
             icons::paint(ui.painter(), icon_rect, icon, icon_col);
             let name_x = x0 + 36.0;
@@ -1590,7 +1593,7 @@ fn layers(app: &mut FigApp, ui: &mut Ui) {
                     rename_done = Some((row.id, new));
                 }
             } else {
-                let col = row_color(&t, is_comp, shown, t.text, t.text_tertiary);
+                let col = row_name_color(&t, is_comp, shown);
                 let font = name_font(&doc, page, n);
                 let name = row_name(n).to_string();
                 // Room before the lock and eye buttons (the row is wide enough for the whole

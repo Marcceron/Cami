@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>FigCraft Camaleón</string>
+	<key>CFBundleExecutable</key>
+	<string>figcraft</string>
+	<key>CFBundleIconFile</key>
+	<string>Camaleon-v2</string>
+	<key>CFBundleIdentifier</key>
+	<string>dev.local.figcraft.chameleon</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>FigCraft Camaleón</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.20.0</string>
+	<key>CFBundleVersion</key>
+	<string>8</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>

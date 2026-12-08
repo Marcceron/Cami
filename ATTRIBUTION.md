@@ -5,7 +5,7 @@ author, source and licence. `cargo xtask assets` fails if a file under `assets/`
 `docs/images/` is missing from this list.
 
 FigCraft's user-interface icons are drawn in code (`crates/ui-egui/src/icons.rs`): original work,
-MIT OR Apache-2.0. No third-party icon sets are used.
+MIT OR Apache-2.0. The separately packaged Camaleón edition loads optional appearance resources.
 
 ## Assets in this repository
 
@@ -15,6 +15,9 @@ MIT OR Apache-2.0. No third-party icon sets are used.
 | `docs/brand/artcraft-logo.svg`, `docs/brand/artcraft-logo.png`, `docs/brand/artcraft-logo-white.svg`, `docs/brand/artcraft-logo-white.png`, `docs/brand/artcraft-mark.svg`, `docs/brand/artcraft-mark.png`, `docs/brand/artcraft-mark-black.svg`, `docs/brand/artcraft-mark-black.png` | ArtCraft Team | ArtCraft brand kit | ArtCraft brand terms (`docs/brand/LICENSE-brand.txt`), not open source | Trademarks; unmodified use within FigCraft only |
 | `docs/images/` (all screenshots and exports: `shot-*.png`, `art-*.png`) | FigCraft contributors | Screenshots of FigCraft showing synthetic demo documents made in FigCraft, and PNG exports of those documents by FigCraft's renderer | MIT OR Apache-2.0 | No third-party artwork |
 | `examples/*.figcraft` | FigCraft contributors | Synthetic demo documents built through FigCraft's command API; invented copy, shapes and vectors drawn from scratch, no images or embedded fonts | MIT OR Apache-2.0 | Text uses Inter (OFL, from craft-fonts or the system); no third-party artwork |
+| `camaleon/artwork/Chameleon.png`, `camaleon/macos/Resources/Camaleon-v2.icns`, `camaleon/macos/Resources/Appearance/Chameleon.png` | Camaleón edition | Original generated artwork for the local Camaleón edition, with smaller macOS and in-app variants | Local Camaleón artwork | Separate from the upstream FigCraft brand |
+| `camaleon/macos/Resources/Appearance/InterTight-{Regular,Semibold}.ttf` | The Inter Project Authors | [Inter Tight on Google Fonts](https://fonts.google.com/specimen/Inter+Tight), web distribution v9 | OFL-1.1, `InterTight-OFL.txt` alongside the fonts | Camaleón interface |
+| `camaleon/macos/Resources/Appearance/Phosphor-Light.ttf` | Phosphor Icons | [@phosphor-icons/web 2.1.1](https://www.npmjs.com/package/@phosphor-icons/web/v/2.1.1) | MIT, `Phosphor-MIT.txt` alongside the font | Camaleón interface |
 
 ## Fonts (build input, not in this repository)
 
@@ -46,3 +49,9 @@ egui's default fonts (compiled into the `egui`/`epaint` crates) keep their own l
 | Path | Contributor | Source | Licence | Review |
 |---|---|---|---|---|
 | `crates/ui-egui/locales/ar.toml` | @hussain-hz with OpenAI Codex (AI-assisted) | Original Arabic wording from FigCraft's English catalog and engine command labels; no proprietary localisation consulted | MIT OR Apache-2.0 | Draft; native-speaker review and maintainer approval pending |
+
+## Camaleón package resources (outside the source repository)
+
+- Inter Tight Regular and Semibold, The Inter Project Authors, [Google Fonts, version 9](https://fonts.google.com/specimen/Inter+Tight), OFL-1.1.
+- Phosphor Light and its glyph assignments, Phosphor Icons, [web package 2.1.1](https://github.com/phosphor-icons/web/tree/v2.1.1), MIT.
+- The Camaleón app mark was generated for this edition with OpenAI ImageGen.

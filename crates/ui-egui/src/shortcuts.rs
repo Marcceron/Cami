@@ -518,6 +518,17 @@ fn key_event(app: &mut FigApp, key: Key, physical: Option<Key>, m: Modifiers, re
     if key == Key::Escape && !egui::Popup::is_any_open(ctx) && crate::layout_panel::close_settings(app) {
         return true;
     }
+    if key == Key::Escape
+        && m.is_none()
+        && !egui::Popup::is_any_open(ctx)
+        && !crate::a11y::field_focused(ctx)
+        && crate::layout_panel::close_grid_tracks(app, ctx)
+    {
+        return true;
+    }
+    if key == Key::Escape && m.is_none() && !egui::Popup::is_any_open(ctx) && crate::canvas::grid_tracks::clear(ctx) {
+        return true;
+    }
     // And the stroke's advanced settings popover, the same way.
     if key == Key::Escape && !egui::Popup::is_any_open(ctx) && crate::right::close_stroke_settings(app) {
         return true;

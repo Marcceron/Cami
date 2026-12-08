@@ -419,7 +419,9 @@ impl FigApp {
             .order(egui::Order::Tooltip)
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(egui::Color32::from_rgb(0x1E, 0x1E, 0x1E))
+                    .fill(theme::TOAST_FILL)
+                    .stroke(egui::Stroke::new(1.0, theme::TOAST_BORDER))
+                    .shadow(ui.visuals().popup_shadow)
                     .corner_radius(egui::CornerRadius::same(8))
                     .inner_margin(egui::Margin::symmetric(14, 10))
                     .show(ui, |ui| {

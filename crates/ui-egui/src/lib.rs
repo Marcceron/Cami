@@ -17,6 +17,7 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
 pub mod a11y;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
+pub mod appearance;
 pub mod bidi;
 pub mod canvas;
 pub mod channel;
@@ -807,6 +808,8 @@ pub struct UiState {
     pub layout_settings: Option<layout_panel::Settings>,
     pub layout_settings_button: Option<egui::Rect>,
     pub layout_settings_anchor: Option<f32>,
+    /// The document and grid frame shown in the inspector’s track editor.
+    pub grid_tracks: Option<(u64, NodeId)>,
     /// The Stroke section's advanced settings popover (style, width profile, join, brush), the
     /// stroke row's dots button that toggles it (its rect as drawn this frame) and the top it
     /// opened at.
@@ -1015,6 +1018,7 @@ impl Default for UiState {
             layout_settings: None,
             layout_settings_button: None,
             layout_settings_anchor: None,
+            grid_tracks: None,
             stroke_settings: None,
             stroke_settings_button: None,
             stroke_settings_anchor: None,

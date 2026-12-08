@@ -872,7 +872,8 @@ fn resize_child(doc: &mut Document, id: NodeId, w: f64, h: f64, m: &dyn Measure)
 
 /// Largest grid (cells) the layout handles; rows beyond it overlap the last row.
 const MAX_GRID_CELLS: usize = 1_000_000;
-const MAX_TRACKS: usize = 1000;
+/// Maximum number of rows or columns in an auto layout grid.
+pub const MAX_TRACKS: usize = 1000;
 
 /// A grid auto layout child's cell (0-based anchor column/row and spans, clamped to the grid).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

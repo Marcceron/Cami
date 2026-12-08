@@ -91,11 +91,12 @@ pub(super) fn overlays(app: &FigApp, painter: &egui::Painter, t: &Tokens) -> Vec
     if let Some([x0, y0, x1, y1]) = ov.insert_line {
         painter.line_segment([app.to_screen(x0, y0), app.to_screen(x1, y1)], stroke(accent(painter), 2.0));
     }
-    if let Some([x0, y0, x1, y1]) = ov.drop_cell {
-        let r = Rect::from_two_pos(app.to_screen(x0, y0), app.to_screen(x1, y1));
-        painter.rect_filled(r, CornerRadius::same(2), accent(painter).gamma_multiply(0.12));
-        let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-        painter.add(Shape::dashed_line(&pts, stroke(accent(painter), 1.5), 4.0, 3.0));
+    if let Some(corners) = ov.drop_cell {
+        let points = corners.map(|p| app.to_screen(p.x, p.y));
+        let color = accent(painter);
+        painter.add(Shape::convex_polygon(points.to_vec(), color.gamma_multiply(0.18), Stroke::NONE));
+        let outline = [points[0], points[1], points[2], points[3], points[0]];
+        painter.add(Shape::dashed_line(&outline, stroke(color, 2.0), 4.0, 3.0));
     }
     // Vector edit mode, with the transform box around several selected points.
     // The selection's size label, which measurement labels keep clear of.

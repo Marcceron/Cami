@@ -12,14 +12,14 @@ use serde_json::json;
 
 use crate::FigApp;
 use crate::a11y::Tip;
-use crate::i18n::{tr, tr_noop};
+use crate::canvas::grid_tracks::{self, Track};
+use crate::i18n::{tr, tr_noop, trf};
 use crate::icons::{self, Icon};
-use crate::right::{block, common, menu_item, menu_popup, row};
+use crate::right::{block, common, menu_icon_item, menu_popup, row};
 use crate::theme::{ACCENT, Tokens, regular};
 use crate::widgets::{self, FIELD_H, FieldEdit, Lead};
 
-/// Most tracks listed in the panel (the rest are still laid out; edit them through commands).
-const MAX_TRACK_ROWS: usize = 24;
+const GRID_TRACKS_OPENER: &str = "grid_tracks_opener";
 
 fn parent_of(doc: &Document, id: NodeId) -> Option<&Node> {
     doc.node(id).and_then(|n| n.parent).and_then(|p| doc.node(p))
@@ -65,9 +65,29 @@ pub fn layout_section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &
     if let Some(Some(l)) = &al {
         alignment(app, ui, &ids, l);
         spacing(app, ui, &ids, l);
-        if l.mode == LayoutMode::Grid && sel.len() == 1 {
-            ui.add_enabled_ui(!in_instance, |ui| tracks(app, ui, doc, &ids)).response.on_disabled_hover_text(from_main);
-        }
+    }
+    if let [id] = sel
+        && frames
+        && !in_instance
+    {
+        let grid = al.as_ref().and_then(Option::as_ref).filter(|layout| layout.mode == LayoutMode::Grid);
+        row(ui, 36.0, |ui| {
+            let count = grid.map(|l| format!("{} × {}", l.grid_columns, l.grid_rows));
+            let picker = widgets::button(ui, count.as_deref().unwrap_or(tr("Create grid")), false, true);
+            if let Some(count) = &count {
+                crate::a11y::button(&picker, &trf("Grid dimensions {size}", &[("size", count)]));
+            }
+            if grid.is_some() {
+                let open = widgets::button(ui, tr("Edit grid tracks"), false, true);
+                if open.clicked() {
+                    open_track_editor(app, ui, *id, open.id);
+                }
+            }
+            menu_popup(&picker)
+                .width(206.0)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| grid_picker(app, ui, *id, grid, picker.id));
+        });
     }
     crate::selection_spacing::panel(app, ui, sel);
     let grid_parent = sel.iter().all(|i| parent_of(doc, *i).and_then(|p| p.layout.as_ref()).is_some_and(|l| l.mode == LayoutMode::Grid));
@@ -81,6 +101,91 @@ pub fn layout_section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &
                 app.set_props(&ids, json!({"clip": !clip.unwrap_or(false)}));
             }
         });
+    }
+}
+
+fn open_track_editor(app: &mut FigApp, ui: &Ui, id: NodeId, opener: Id) {
+    if let Ok(ds) = app.session.ds() {
+        app.ui.grid_tracks = Some((ds.uid, id));
+        ui.ctx().data_mut(|data| data.insert_temp(Id::unique(GRID_TRACKS_OPENER), opener));
+        ui.ctx().request_repaint();
+    }
+}
+
+fn grid_picker(app: &mut FigApp, ui: &mut Ui, id: NodeId, grid: Option<&AutoLayout>, opener: Id) {
+    const COLUMNS: u32 = 8;
+    const ROWS: u32 = 12;
+    let (columns, rows) = grid.map_or((2, 2), |l| (l.grid_columns, l.grid_rows));
+    let size = |new_columns, new_rows| {
+        let mut props = serde_json::Map::new();
+        if grid.is_none() {
+            props.insert("layout".into(), json!("grid"));
+        }
+        if grid.is_none() || new_columns != columns {
+            props.insert("gridColumns".into(), json!(new_columns));
+        }
+        if grid.is_none() || new_rows != rows {
+            props.insert("gridRows".into(), json!(new_rows));
+        }
+        json!({"ids": [id], "props": props})
+    };
+    let width = (ui.available_width() - 8.0) / 2.0;
+    ui.horizontal(|ui| {
+        let count = |v: f64| v.round().clamp(1.0, figcraft_layout::MAX_TRACKS as f64) as u32;
+        let e = widgets::number_field(
+            ui,
+            Id::unique(("grid_picker_columns", id)),
+            Lead::Icon(Icon::LayoutH, tr("Columns")),
+            Some(f64::from(columns)),
+            "",
+            width,
+            1.0,
+        );
+        app.field_run(e, "node.set", |v| size(count(v), rows));
+        let e = widgets::number_field(
+            ui,
+            Id::unique(("grid_picker_rows", id)),
+            Lead::Icon(Icon::LayoutV, tr("Rows")),
+            Some(f64::from(rows)),
+            "",
+            width,
+            1.0,
+        );
+        app.field_run(e, "node.set", |v| size(columns, count(v)));
+    });
+    ui.add_space(6.0);
+    let pitch = (ui.available_width() / COLUMNS as f32).min(20.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(pitch * COLUMNS as f32, pitch * ROWS as f32), Sense::click());
+    let resp = resp.tip(tr("Choose grid dimensions"));
+    let target = resp.hover_pos().filter(|&position| r.contains(position)).map(|position| {
+        let offset = (position - r.min) / pitch;
+        ((offset.x as u32 + 1).min(COLUMNS), (offset.y as u32 + 1).min(ROWS))
+    });
+    let (shown_columns, shown_rows) = target.unwrap_or((columns, rows));
+    let t = Tokens::get(ui.ctx());
+    for y in 0..ROWS {
+        for x in 0..COLUMNS {
+            let cell = Rect::from_min_size(r.min + vec2(x as f32 * pitch, y as f32 * pitch), vec2(pitch - 3.0, pitch - 3.0));
+            let active = x < shown_columns && y < shown_rows;
+            ui.painter().rect_filled(cell, CornerRadius::same(3), if active { t.selected_row } else { t.field });
+            if active {
+                ui.painter().rect_stroke(cell, CornerRadius::same(3), Stroke::new(1.0, t.accent), StrokeKind::Inside);
+            }
+        }
+    }
+    if resp.clicked() {
+        app.run("node.set", size(shown_columns, shown_rows));
+        ui.close();
+    }
+    ui.add_space(6.0);
+    if grid.is_some() {
+        if widgets::button(ui, tr("Open track editor"), false, true).clicked() {
+            open_track_editor(app, ui, id, opener);
+            ui.close();
+        }
+    } else if widgets::button(ui, tr("Create grid"), false, true).clicked() {
+        app.run("node.set", size(columns, rows));
+        ui.close();
     }
 }
 
@@ -215,18 +320,18 @@ fn dimensions(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId], has
             let current = first.map(|n| if horizontal { n.width } else { n.height }).unwrap_or(0.0);
             let ids2 = ids.clone();
             menu_popup(&resp).width(200.0).show(|ui| {
-                let mut opts = vec![(tr("Fixed"), "fixed")];
+                let mut opts = vec![(tr("Fixed"), "fixed", Sizing::Fixed, Icon::Fixed)];
                 if has_al || is_text {
-                    opts.push((tr("Hug contents"), "hug"));
+                    opts.push((tr("Hug contents"), "hug", Sizing::Hug, Icon::Hug));
                 }
                 // Across a wrapping row that hugs this axis Fill is not offered, as Hug is not
                 // offered on a layer that can't hug.
                 let wrapped = sel.iter().any(|i| parent_of(doc, *i).is_some_and(|p| figcraft_layout::wrapping_row_hugs_across(p, horizontal)));
                 if can_fill && !wrapped {
-                    opts.push((tr("Fill container"), "fill"));
+                    opts.push((tr("Fill container"), "fill", Sizing::Fill, Icon::FillContainer));
                 }
-                for (l, v) in opts {
-                    if menu_item(ui, l, "") {
+                for (l, v, sizing, icon) in opts {
+                    if menu_icon_item(ui, Some(icon), Some(cur == Some(sizing)), l, "") {
                         app.set_props(&ids2, json!({axis.sizing: v}));
                         ui.close();
                     }
@@ -234,15 +339,16 @@ fn dimensions(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId], has
                 if can_limit {
                     ui.separator();
                     let (min, max) = (first.and_then(|n| limit(n, horizontal, true)), first.and_then(|n| limit(n, horizontal, false)));
-                    if min.is_none() && menu_item(ui, tr(axis.add_min), "") {
+                    let (min_icon, max_icon) = if horizontal { (Icon::AlignLeft, Icon::AlignRight) } else { (Icon::AlignTop, Icon::AlignBottom) };
+                    if min.is_none() && menu_icon_item(ui, Some(min_icon), None, tr(axis.add_min), "") {
                         app.set_props(&ids2, json!({axis.min: current}));
                         ui.close();
                     }
-                    if max.is_none() && menu_item(ui, tr(axis.add_max), "") {
+                    if max.is_none() && menu_icon_item(ui, Some(max_icon), None, tr(axis.add_max), "") {
                         app.set_props(&ids2, json!({axis.max: current}));
                         ui.close();
                     }
-                    if any_limit && menu_item(ui, tr("Remove min and max"), "") {
+                    if any_limit && menu_icon_item(ui, Some(Icon::Minus), None, tr("Remove min and max"), "") {
                         app.set_props(&ids2, json!({axis.min: null, axis.max: null}));
                         ui.close();
                     }
@@ -428,13 +534,13 @@ fn alignment(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], l: &AutoLayout) {
             crate::a11y::combo(&resp, tr("Auto gap"), label, crate::a11y::menu_open(&resp));
             menu_popup(&resp).show(|ui| {
                 let modes = [
-                    (tr("Fixed"), "min"),
-                    (tr("Auto (space between)"), "spaceBetween"),
-                    (tr("Auto (space evenly)"), "spaceEvenly"),
-                    (tr("Auto (space around)"), "spaceAround"),
+                    (tr("Fixed"), "min", Icon::Fixed, !auto),
+                    (tr("Auto (space between)"), "spaceBetween", gap_icon, l.main_align == MainAlign::SpaceBetween),
+                    (tr("Auto (space evenly)"), "spaceEvenly", Icon::AlignHCenter, l.main_align == MainAlign::SpaceEvenly),
+                    (tr("Auto (space around)"), "spaceAround", Icon::Hug, l.main_align == MainAlign::SpaceAround),
                 ];
-                for (l, v) in modes {
-                    if menu_item(ui, l, "") {
+                for (l, v, icon, selected) in modes {
+                    if menu_icon_item(ui, Some(icon), Some(selected), l, "") {
                         app.set_props(ids, json!({"mainAlign": v}));
                         ui.close();
                     }
@@ -579,8 +685,10 @@ fn spacing(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], l: &AutoLayout) {
             let resp = widgets::dropdown(ui, label, col, None);
             crate::a11y::combo(&resp, name, label, crate::a11y::menu_open(&resp));
             menu_popup(&resp).show(|ui| {
-                for (l, v) in [(tr("Fixed"), "auto"), (tr("Auto (space between)"), "spaceBetween")] {
-                    if menu_item(ui, l, "") {
+                for (l, v, icon, selected) in
+                    [(tr("Fixed"), "auto", Icon::Fixed, !spread), (tr("Auto (space between)"), "spaceBetween", icon, spread)]
+                {
+                    if menu_icon_item(ui, Some(icon), Some(selected), l, "") {
                         app.set_props(ids, json!({"contentAlign": v}));
                         ui.close();
                     }
@@ -588,15 +696,20 @@ fn spacing(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], l: &AutoLayout) {
             });
         });
     }
-    if l.mode == LayoutMode::Grid {
-        widgets::sublabels(ui, tr("Columns"), Some(tr("Rows")));
-        row(ui, 32.0, |ui| {
-            let e = widgets::number_field(ui, Id::unique("al_cols"), Lead::None, Some(f64::from(l.grid_columns)), "", col, 1.0);
-            app.field(ids, "gridColumns", e, |v| json!(v.max(1.0)));
-            let e = widgets::number_field(ui, Id::unique("al_rows"), Lead::None, Some(f64::from(l.grid_rows)), "", col, 1.0);
-            app.field(ids, "gridRows", e, |v| json!(v.max(1.0)));
-        });
+    if l.mode == LayoutMode::Grid && ids.len() != 1 {
+        grid_counts(app, ui, ids, l);
     }
+}
+
+fn grid_counts(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], l: &AutoLayout) {
+    let col = widgets::col_width(ui.available_width());
+    widgets::sublabels(ui, tr("Columns"), Some(tr("Rows")));
+    row(ui, 32.0, |ui| {
+        let e = widgets::number_field(ui, Id::unique("al_cols"), Lead::None, Some(f64::from(l.grid_columns)), "", col, 1.0);
+        app.field(ids, "gridColumns", e, |v| json!(v.max(1.0)));
+        let e = widgets::number_field(ui, Id::unique("al_rows"), Lead::None, Some(f64::from(l.grid_rows)), "", col, 1.0);
+        app.field(ids, "gridRows", e, |v| json!(v.max(1.0)));
+    });
 }
 
 /// The advanced layout settings, in one popover: whether the frame's inside stroke takes up
@@ -604,19 +717,19 @@ fn spacing(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], l: &AutoLayout) {
 /// stays), and text baselines on horizontal stacks — in that order. Inside an instance the first
 /// two come from the main component, so they read disabled; the baselines stay the instance's own.
 fn settings(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], l: &AutoLayout, in_instance: bool) {
-    // (key, the row's name, its value, the menu: (value, item, the field's shorter label))
+    // (key, row name, current value, menu options)
     let menus = [
         (
             "strokesIncluded",
             tr("Strokes"),
             l.strokes_included,
-            [(true, tr("Included in layout"), tr("Included")), (false, tr("Excluded from layout"), tr("Excluded"))],
+            [(true, tr("Included in layout"), tr("Included"), Icon::StrokeIcon), (false, tr("Excluded from layout"), tr("Excluded"), Icon::Exclude)],
         ),
         (
             "reverseZ",
             tr("Canvas stacking"),
             l.reverse_z,
-            [(false, tr("Last on top"), tr("Last on top")), (true, tr("First on top"), tr("First on top"))],
+            [(false, tr("Last on top"), tr("Last on top"), Icon::Chevron), (true, tr("First on top"), tr("First on top"), Icon::ChevronUp)],
         ),
     ];
     ui.add_enabled_ui(!in_instance, |ui| {
@@ -626,8 +739,8 @@ fn settings(app: &mut FigApp, ui: &mut Ui, ids: &[NodeId], l: &AutoLayout, in_in
                 let resp = widgets::dropdown(ui, label, widgets::SETTING_CONTROL, None);
                 crate::a11y::combo(&resp, name, label, crate::a11y::menu_open(&resp));
                 menu_popup(&resp).show(|ui| {
-                    for (v, l, _) in options {
-                        if menu_item(ui, l, "") {
+                    for (v, l, _, icon) in options {
+                        if menu_icon_item(ui, Some(icon), Some(cur == v), l, "") {
                             app.set_props(ids, json!({key: v}));
                             ui.close();
                         }
@@ -673,58 +786,144 @@ pub fn show(app: &mut FigApp, ctx: &egui::Context) {
     }
 }
 
-/// Track sizes of a single grid frame: one row per column / row with its size and sizing.
-fn tracks(app: &mut FigApp, ui: &mut Ui, doc: &Document, ids: &[NodeId]) {
-    let Some(id) = ids.first().copied() else { return };
-    let Some(l) = doc.node(id).and_then(|n| n.layout.clone()) else { return };
-    let Some(g) = figcraft_layout::grid_geometry(doc, id) else { return };
-    let col = widgets::col_width(ui.available_width());
-    for (axis, specs, ranges) in [("columns", &l.column_tracks, &g.columns), ("rows", &l.row_tracks, &g.rows)] {
-        widgets::sublabels(ui, if axis == "columns" { tr("Column sizes") } else { tr("Row sizes") }, None);
-        for (i, (a, b)) in ranges.iter().enumerate().take(MAX_TRACK_ROWS) {
-            let track = specs.get(i).copied().unwrap_or_default();
-            let size = ((b - a) * 100.0).round() / 100.0;
-            let base = json!({"ids": [id], "axis": axis, "index": i});
-            let with = |sizing: &str, value: Option<f64>| {
-                let mut p = base.clone();
-                p["sizing"] = json!(sizing);
-                if let Some(v) = value {
-                    p["value"] = json!(v);
-                }
-                p
-            };
-            row(ui, 32.0, |ui| {
-                let label = (i + 1).to_string();
-                // Fill tracks edit their fr; fixed and hug tracks show (and set) a px size.
-                let (value, suffix) = if track.sizing == Sizing::Fill { (track.value, "fr") } else { (size, "") };
-                let e = widgets::number_field(
-                    ui,
-                    Id::unique(("al_track", axis, i)),
-                    Lead::Text(&label),
-                    Some(value),
-                    suffix,
-                    col,
-                    if suffix.is_empty() { 1.0 } else { 0.1 },
-                );
-                let fill = track.sizing == Sizing::Fill;
-                app.field_run(e, "layout.setTrack", |v| with(if fill { "fill" } else { "fixed" }, Some(v.max(0.0))));
-                let (label, icon) = match track.sizing {
-                    Sizing::Fixed => (tr("Fixed"), Icon::Fixed),
-                    Sizing::Hug => (tr("Hug"), Icon::Hug),
-                    Sizing::Fill => (tr("Fill|sizing"), Icon::FillContainer),
-                };
-                let resp = widgets::dropdown(ui, label, col, Some(icon));
-                menu_popup(&resp).show(|ui| {
-                    for (l, v) in [(tr("Fixed"), "fixed"), (tr("Hug contents"), "hug"), (tr("Fill (fr)"), "fill")] {
-                        if menu_item(ui, l, "") {
-                            app.run("layout.setTrack", with(v, None));
-                            ui.close();
-                        }
-                    }
+pub(crate) fn close_grid_tracks(app: &mut FigApp, ctx: &egui::Context) -> bool {
+    if app.ui.grid_tracks.take().is_none() {
+        return false;
+    }
+    let opener = ctx.data_mut(|data| {
+        let id = Id::unique(GRID_TRACKS_OPENER);
+        let opener = data.get_temp::<Id>(id);
+        data.remove::<Id>(id);
+        opener
+    });
+    if let Some(opener) = opener {
+        ctx.memory_mut(|memory| memory.request_focus(opener));
+    }
+    true
+}
+
+/// Replace the usual inspector sections with the selected frame's grid editor. A changed
+/// selection or document returns to the Design inspector.
+pub(super) fn grid_tracks_panel(app: &mut FigApp, ui: &mut Ui) -> bool {
+    let Some((uid, id)) = app.ui.grid_tracks else { return false };
+    let Ok(ds) = app.session.ds() else { return false };
+    if ds.uid != uid || ds.selection.as_slice() != [id] {
+        return false;
+    }
+    let doc = ds.doc.clone();
+    let Some(l) = doc.node(id).and_then(|n| n.layout.as_ref()).filter(|l| l.mode == LayoutMode::Grid) else { return false };
+    let Some(g) = figcraft_layout::grid_geometry(&doc, id) else { return false };
+    let title = tr("Grid tracks");
+    let close_id = ui.scope_id().with(("hdr", title, 0usize));
+    if let Some(opener) = ui.ctx().data(|data| data.get_temp::<Id>(Id::unique(GRID_TRACKS_OPENER)))
+        && ui.ctx().memory(|memory| memory.has_focus(opener))
+    {
+        ui.ctx().memory_mut(|memory| memory.request_focus(close_id));
+    }
+    let (close, heading) = widgets::section_header_resp(ui, title, &[(Icon::Close, tr("Close grid tracks"))], false);
+    crate::a11y::label(&heading, title);
+    if close.is_some() {
+        close_grid_tracks(app, ui.ctx());
+        return false;
+    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    widgets::separator(ui);
+    let editable = !crate::right::in_instance(ui.ctx(), &doc, &[id]).any;
+    ui.add_enabled_ui(editable, |ui| grid_counts(app, ui, &[id], l))
+        .response
+        .on_disabled_hover_text(tr("In an instance, this comes from the main component"));
+    widgets::separator(ui);
+    let column_rows = g.columns.len() + 1;
+    let total_rows = column_rows + g.rows.len() + 1;
+    let col = (widgets::col_width(ui.available_width()) - 27.0).max(40.0);
+    egui::ScrollArea::vertical().id_salt(("grid_tracks", uid, id)).auto_shrink([false, false]).show_rows(ui, 32.0, total_rows, |ui, rows| {
+        let mut columns = crate::list_drag::ListDrag::in_order(ui, ("grid_columns", uid, id));
+        let mut row_tracks = crate::list_drag::ListDrag::in_order(ui, ("grid_rows", uid, id));
+        for index in rows {
+            if index == 0 || index == column_rows {
+                row(ui, 32.0, |ui| {
+                    let (axis, label, add, count) = if index == 0 {
+                        ("columns", tr("Column sizes"), tr("Add column"), g.columns.len())
+                    } else {
+                        ("rows", tr("Row sizes"), tr("Add row"), g.rows.len())
+                    };
+                    widgets::label(ui, label, Tokens::get(ui.ctx()).text);
+                    widgets::tight_end_n(ui, 1, |ui| {
+                        ui.add_enabled_ui(editable && count < figcraft_layout::MAX_TRACKS, |ui| {
+                            if icons::button(ui, Icon::Plus, 24.0, false, add).clicked() {
+                                app.run("layout.addTrack", json!({"ids": [id], "axis": axis}));
+                            }
+                        });
+                    });
                 });
+                continue;
+            }
+            let (axis, i, specs, ranges) = if index < column_rows {
+                ("columns", index - 1, &l.column_tracks, &g.columns)
+            } else {
+                ("rows", index - column_rows - 1, &l.row_tracks, &g.rows)
+            };
+            ui.add_enabled_ui(editable, |ui| {
+                let (a, b) = ranges[i];
+                let track = specs.get(i).copied().unwrap_or_default();
+                let size = ((b - a) * 100.0).round() / 100.0;
+                let with = |sizing: &str, value: Option<f64>| {
+                    let mut params = json!({"ids": [id], "axis": axis, "index": i, "sizing": sizing});
+                    if let Some(v) = value {
+                        params["value"] = json!(v);
+                    }
+                    params
+                };
+                let selection = Track { doc: uid, frame: id, columns: axis == "columns", index: i };
+                let mut handle = None;
+                let bounds = crate::right::row_rect(ui, 32.0, |ui| {
+                    let active = grid_tracks::selected(ui.ctx()) == Some(selection);
+                    let label = (i + 1).to_string();
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, widgets::FIELD_H), Sense::hover());
+                    let grip = grid_tracks::grip(ui, rect, selection, editable && ranges.len() > 1, Tokens::get(ui.ctx()).icon_secondary);
+                    grid_tracks::move_menu(app, &grip, selection, ranges.len());
+                    handle = Some(grip);
+                    let select = widgets::button(ui, &label, active, true);
+                    crate::a11y::toggle(&select, &selection.select_label(), active);
+                    if select.clicked() {
+                        grid_tracks::select(ui.ctx(), selection);
+                    }
+                    let fill = track.sizing == Sizing::Fill;
+                    let (value, suffix, step) = if fill { (track.value, "fr", 0.1) } else { (size, "", 1.0) };
+                    let e = widgets::number_field(ui, Id::unique((uid, id, "al_track", axis, i)), Lead::None, Some(value), suffix, col, step);
+                    app.field_run(e, "layout.setTrack", |v| with(if fill { "fill" } else { "fixed" }, Some(v.max(0.0))));
+                    let (label, icon) = grid_tracks::sizing_label(track.sizing);
+                    let resp = widgets::dropdown(ui, label, col, Some(icon));
+                    grid_tracks::sizing_menu(app, &resp, selection, track.sizing);
+                    let remove = if axis == "columns" {
+                        trf("Remove column {number}", &[("number", &(i + 1))])
+                    } else {
+                        trf("Remove row {number}", &[("number", &(i + 1))])
+                    };
+                    ui.add_enabled_ui(ranges.len() > 1, |ui| {
+                        if icons::button(ui, Icon::Minus, 24.0, false, &remove).clicked() {
+                            app.run("layout.removeTrack", json!({"ids": [id], "axis": axis, "index": i}));
+                            grid_tracks::clear(ui.ctx());
+                        }
+                    });
+                });
+                if let Some(grip) = handle {
+                    let reorder = if selection.columns { &mut columns } else { &mut row_tracks };
+                    if grip.drag_started() {
+                        grid_tracks::select(ui.ctx(), selection);
+                    }
+                    reorder.row_by(&grip, i, bounds, || selection.move_label());
+                }
             });
         }
-    }
+        for (is_columns, list) in [(true, columns), (false, row_tracks)] {
+            if let Some((from, to)) = list.finish_visible(ui) {
+                grid_tracks::move_to(app, ui.ctx(), Track { doc: uid, frame: id, columns: is_columns, index: from }, to);
+            }
+        }
+        crate::a11y::scroll_focus(&mut app.ui.nav, ui);
+    });
+    true
 }
 
 /// A grid child's cell (single selection: column and row, 1-based; auto placement resets them)
@@ -764,17 +963,28 @@ fn grid_cell(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
     widgets::sublabels(ui, tr("Horizontal align"), Some(tr("Vertical align")));
     row(ui, 32.0, |ui| {
         let axes = [
-            ("gridAlignH", tr("Horizontal align"), common(doc, sel, |n| n.child_layout.grid_align_h), [tr("Left"), tr("Center"), tr("Right")]),
-            ("gridAlignV", tr("Vertical align"), common(doc, sel, |n| n.child_layout.grid_align_v), [tr("Top"), tr("Center"), tr("Bottom")]),
+            (
+                "gridAlignH",
+                tr("Horizontal align"),
+                common(doc, sel, |n| n.child_layout.grid_align_h),
+                [(tr("Left"), Icon::AlignLeft), (tr("Center"), Icon::AlignHCenter), (tr("Right"), Icon::AlignRight)],
+            ),
+            (
+                "gridAlignV",
+                tr("Vertical align"),
+                common(doc, sel, |n| n.child_layout.grid_align_v),
+                [(tr("Top"), Icon::AlignTop), (tr("Center"), Icon::AlignVCenter), (tr("Bottom"), Icon::AlignBottom)],
+            ),
         ];
         for (key, name, cur, [min, center, max]) in axes {
-            let options = [(None, tr("Auto")), (Some(CellAlign::Min), min), (Some(CellAlign::Center), center), (Some(CellAlign::Max), max)];
-            let label = cur.map_or(tr("Mixed"), |c| options.iter().find(|(v, _)| *v == c).map_or("", |(_, l)| *l));
+            let options =
+                [(None, (tr("Auto"), Icon::AutoLayout)), (Some(CellAlign::Min), min), (Some(CellAlign::Center), center), (Some(CellAlign::Max), max)];
+            let label = cur.map_or(tr("Mixed"), |c| options.iter().find(|(v, _)| *v == c).map_or("", |(_, (l, _))| *l));
             let resp = widgets::dropdown(ui, label, col, None);
             crate::a11y::combo(&resp, name, label, crate::a11y::menu_open(&resp));
             menu_popup(&resp).show(|ui| {
-                for (v, l) in options {
-                    if menu_item(ui, l, "") {
+                for (v, (l, icon)) in options {
+                    if menu_icon_item(ui, Some(icon), Some(cur == Some(v)), l, "") {
                         app.set_props(&ids, json!({key: v}));
                         ui.close();
                     }
@@ -782,4 +992,141 @@ fn grid_cell(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Event, Key, Modifiers, Pos2};
+    use figcraft_engine::Session;
+
+    use super::*;
+    use crate::layers_drag_tests::Ui;
+
+    fn control(u: &mut Ui, name: &str) -> Option<Pos2> {
+        let nodes = u.frame_output(vec![]).platform_output.accesskit_update?.nodes;
+        let bounds = nodes.into_iter().map(|(_, node)| node).find(|node| node.label() == Some(name))?.bounds()?;
+        Some(Pos2::new(((bounds.x0 + bounds.x1) / 2.0) as f32, ((bounds.y0 + bounds.y1) / 2.0) as f32))
+    }
+
+    fn click(u: &mut Ui, at: Pos2) {
+        u.button(at, true);
+        u.button(at, false);
+        u.frame(vec![]);
+    }
+
+    #[test]
+    fn the_sidebar_grid_picker_creates_a_grid_and_the_canvas_changes_track_sizing() {
+        let mut session = Session::new();
+        let frame = session.execute("frame.create", &json!({"x": 220, "y": 130, "width": 360, "height": 300})).unwrap();
+        let id = NodeId(frame["id"].as_u64().unwrap());
+        session.execute("select.set", &json!({"ids": [id]})).unwrap();
+        let mut u = Ui::new(session);
+        u.ctx.enable_accesskit();
+        let create = control(&mut u, "Create grid").expect("create a grid directly in the inspector");
+        click(&mut u, create);
+        let matrix = control(&mut u, "Choose grid dimensions").expect("grid size picker");
+        click(&mut u, matrix);
+        let node = u.app.session.doc().unwrap().node(id).unwrap();
+        let layout = node.layout.as_ref().unwrap();
+        assert_eq!(layout.mode, LayoutMode::Grid);
+        assert!(layout.grid_columns > 1 && layout.grid_rows > 1);
+
+        let before = u.app.session.undo_depth().0;
+        let open = control(&mut u, "Edit grid tracks").expect("open the grid inspector");
+        click(&mut u, open);
+        let select = control(&mut u, "Select row 2").expect("the row is selectable");
+        click(&mut u, select);
+        let sizing = control(&mut u, "Row 2 sizing").expect("show the sizing control next to the canvas row");
+        click(&mut u, sizing);
+        let fixed = control(&mut u, "Fixed").expect("the canvas sizing menu has Fixed");
+        click(&mut u, fixed);
+        let node = u.app.session.doc().unwrap().node(id).unwrap();
+        assert_eq!(node.layout.as_ref().unwrap().row_tracks[1].sizing, Sizing::Fixed);
+        assert_eq!(u.app.session.undo_depth().0, before + 1);
+    }
+
+    #[test]
+    fn grid_grips_reorder_from_the_canvas_and_inspector() {
+        let mut session = Session::new();
+        let frame = session
+            .execute(
+                "frame.create",
+                &json!({"x": 240, "y": 170, "width": 350, "height": 330,
+            "props": {"layout": "grid", "gridColumns": 2, "rowTracks": [55, 70, 80], "columnTracks": [80, 90]}}),
+            )
+            .unwrap();
+        let id = NodeId(frame["id"].as_u64().unwrap());
+        session.execute("select.set", &json!({"ids": [id]})).unwrap();
+        let mut u = Ui::new(session);
+        u.ctx.enable_accesskit();
+        let drag = |u: &mut Ui, from, to| {
+            u.frame(vec![Event::PointerMoved(from)]);
+            u.button(from, true);
+            u.frame(vec![Event::PointerMoved(to)]);
+            u.button(to, false);
+            u.frame(vec![]);
+        };
+        let tracks = |u: &Ui, columns| {
+            let layout = u.app.session.doc().unwrap().node(id).unwrap().layout.as_ref().unwrap();
+            let specs = if columns { &layout.column_tracks } else { &layout.row_tracks };
+            specs.iter().map(|s| s.value).collect::<Vec<_>>()
+        };
+        let select = control(&mut u, "Select column 1").unwrap();
+        let last = control(&mut u, "Select column 2").unwrap();
+        click(&mut u, select);
+        let grip = control(&mut u, "Move column 1").expect("canvas grip");
+        let before = u.app.session.undo_depth().0;
+        drag(&mut u, grip, grip + vec2(last.x - select.x + 6.0, 0.0));
+        assert_eq!(tracks(&u, true), [90.0, 80.0]);
+        assert_eq!(u.app.session.undo_depth().0, before + 1);
+        assert_eq!(grid_tracks::selected(&u.ctx).unwrap().index, 1);
+
+        let open = control(&mut u, "Edit grid tracks").unwrap();
+        click(&mut u, open);
+        let first = control(&mut u, "Move row 1").expect("inspector grip");
+        let third = control(&mut u, "Move row 3").expect("inspector target");
+        drag(&mut u, first, third + vec2(0.0, 9.0));
+        assert_eq!(tracks(&u, false), [70.0, 80.0, 55.0]);
+        assert_eq!(u.app.session.undo_depth().0, before + 2);
+    }
+
+    #[test]
+    fn grid_tracks_open_in_the_inspector_and_close_without_deselecting() {
+        let mut session = Session::new();
+        let frame = session
+            .execute("frame.create", &json!({"width": 180, "height": 220, "props": {"layout": "grid", "gridColumns": 2, "gridRows": 10}}))
+            .unwrap();
+        let id = NodeId(frame["id"].as_u64().unwrap());
+        session.execute("select.set", &json!({"ids": [id]})).unwrap();
+        let mut u = Ui::new(session);
+        u.ctx.enable_accesskit();
+
+        let opener = control(&mut u, "Edit grid tracks").expect("a grid frame offers a track editor");
+        assert!(control(&mut u, "Close grid tracks").is_none());
+        click(&mut u, opener);
+        let close = control(&mut u, "Close grid tracks").expect("the independent inspector is visible");
+        assert!(close.x > u.app.canvas.rect.max.x);
+        assert!(control(&mut u, "Edit grid tracks").is_none());
+        assert_eq!(u.app.session.selection(), vec![id]);
+
+        let add = control(&mut u, "Add column").expect("add column is available in the grid inspector");
+        click(&mut u, add);
+        let columns = |u: &Ui| u.app.session.doc().unwrap().node(id).unwrap().layout.as_ref().unwrap().grid_columns;
+        assert_eq!(columns(&u), 3);
+        let remove = control(&mut u, "Remove column 2").expect("an individual column can be removed");
+        click(&mut u, remove);
+        assert_eq!(columns(&u), 2);
+        let add = control(&mut u, "Add row").expect("add row is available in the grid inspector");
+        click(&mut u, add);
+        let rows = |u: &Ui| u.app.session.doc().unwrap().node(id).unwrap().layout.as_ref().unwrap().grid_rows;
+        assert_eq!(rows(&u), 11);
+        let remove = control(&mut u, "Remove row 2").expect("an individual row can be removed");
+        click(&mut u, remove);
+        assert_eq!(rows(&u), 10);
+
+        u.frame(vec![Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+        assert!(control(&mut u, "Edit grid tracks").is_some());
+        assert!(control(&mut u, "Close grid tracks").is_none());
+        assert_eq!(u.app.session.selection(), vec![id]);
+    }
 }

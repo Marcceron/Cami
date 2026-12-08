@@ -70,6 +70,42 @@ fn grid_drag_takes_the_cell_under_the_pointer() {
     assert_eq!((cl.grid_column, cl.grid_row), (None, None), "one undo step");
 }
 
+#[test]
+fn grid_drag_outlines_the_settled_spanning_cell_before_release() {
+    let mut s = Session::new();
+    let (frame, kids) = frame_with_kids(
+        &mut s,
+        json!({"layoutMode": "grid", "gridColumns": 3, "gridRows": 3, "sizingH": "fixed", "width": 240, "gap": 12, "crossGap": 10}),
+    );
+    let child = kids[0];
+    s.execute("node.set", &json!({"id": child, "props": {"gridColumnSpan": 2}})).unwrap();
+    let doc = s.doc().unwrap();
+    let initial = figcraft_layout::grid_geometry(doc, frame).unwrap();
+    let (col, row) = (initial.columns[1], initial.rows[1]);
+    let target = doc.world_transform(frame) * figcraft_geom::Point::new((col.0 + col.1) / 2.0, (row.0 + row.1) / 2.0);
+    let start = doc.world_bounds(child).unwrap().center();
+    s.pointer(&PointerEvent::at(PointerKind::Down, start.x, start.y, 1.0)).unwrap();
+    s.pointer(&PointerEvent::at(PointerKind::Move, target.x, target.y, 1.0)).unwrap();
+
+    let doc = s.doc().unwrap();
+    let grid = figcraft_layout::grid_geometry(doc, frame).unwrap();
+    let cell = grid.cells.iter().find(|cell| cell.id == child).unwrap();
+    assert_eq!((cell.column, cell.row, cell.column_span), (1, 1, 2));
+    let [first, second, third, _] = s.tool.overlay.drop_cell.expect("preview outlines the cell before release");
+    let inverse = doc.world_transform(frame).inverse();
+    let rect = grid.cell_rect(cell);
+    assert!(((inverse * first).x - rect.x0).abs() < 1e-6);
+    assert!(((inverse * second).x - rect.x1).abs() < 1e-6);
+    assert!(((inverse * third).y - rect.y1).abs() < 1e-6);
+    assert!(rect.x1 > grid.columns[cell.column].1, "the marker includes the entire span");
+
+    s.pointer(&PointerEvent::at(PointerKind::Up, target.x, target.y, 1.0)).unwrap();
+    assert!(s.tool.overlay.drop_cell.is_none());
+    let final_grid = figcraft_layout::grid_geometry(s.doc().unwrap(), frame).unwrap();
+    let final_cell = final_grid.cells.iter().find(|cell| cell.id == child).unwrap();
+    assert_eq!(final_grid.cell_rect(final_cell), rect);
+}
+
 /// Three 60 x 60 rectangles in a row (or column), gap 20, at 0, 80 and 160 along the flow.
 fn three(s: &mut Session, mode: &str) -> (NodeId, [NodeId; 3]) {
     let f = id(s.execute("frame.create", &json!({"x": 0, "y": 0, "width": 300, "height": 300})).unwrap());

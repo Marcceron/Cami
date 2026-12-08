@@ -1330,9 +1330,10 @@ fn dropdown_frame(ui: &mut Ui, label: &str, width: f32, rtl: bool) -> (Rect, Res
     let t = Tokens::get(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(width, FIELD_H), Sense::click());
     a11y::combo(&resp, "", label, a11y::menu_open(&resp));
-    ui.painter().rect_filled(rect, CornerRadius::same(5), t.field);
+    let radius = CornerRadius::same(crate::theme::DROPDOWN_RADIUS);
+    ui.painter().rect_filled(rect, radius, t.field);
     if resp.hovered() {
-        ui.painter().rect_stroke(rect, CornerRadius::same(5), Stroke::new(1.0, t.field_hover_border), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, radius, Stroke::new(1.0, t.field_hover_border), StrokeKind::Inside);
     }
     let chevron = pos2(flip_x(rtl, rect, rect.max.x - 10.0), rect.center().y);
     icons::paint(ui.painter(), Rect::from_center_size(chevron, vec2(12.0, 12.0)), Icon::Chevron, t.icon_secondary);

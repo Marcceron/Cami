@@ -173,6 +173,15 @@ pub fn grid_cell_at(doc: &Document, parent: NodeId, p: Point) -> Option<(u32, u3
     Some((u32::try_from(ci).ok()?, u32::try_from(ri).ok()?, [r.x0, r.y0, r.x1, r.y1]))
 }
 
+/// The moved layer's occupied cell in the settled preview, including its spans.
+pub(super) fn grid_drop_outline(doc: &Document, parent: NodeId, child: NodeId) -> Option<[Point; 4]> {
+    let grid = figcraft_layout::grid_geometry(doc, parent)?;
+    let cell = grid.cells.iter().find(|cell| cell.id == child)?;
+    let r = grid.cell_rect(cell);
+    let world = doc.world_transform(parent);
+    Some([Point::new(r.x0, r.y0), Point::new(r.x1, r.y0), Point::new(r.x1, r.y1), Point::new(r.x0, r.y1)].map(|p| world * p))
+}
+
 /// The container a drop at page point `p` goes into (`None`: the page), skipping `exclude` (layers
 /// being dragged) and their descendants. Inside auto layout the deepest auto layout frame under the
 /// pointer wins: plain frames there are items of the flow, not destinations (dropping onto a card
