@@ -10,7 +10,9 @@ heredados conservan los nombres necesarios para la compatibilidad.
 `artwork/App.svg` y `artwork/Inside.svg` son los SVG suministrados por el propietario.
 La marca interior usa una máscara blanca transparente: se pinta #00FF8F en modo oscuro y
 #000000 en modo claro, sin cambiar su geometría ni reutilizar un color de otro tema.
-El icono de macOS usa App.svg; los documentos conservan la hoja con la marca nueva de Cami.
+El icono de macOS usa App.svg con margen transparente en Dock.png; los documentos conservan
+la hoja y la marca sin ese margen. El logo interior se filtra a sus píxeles físicos y se
+alinea con ellos al cambiar de tamaño o de densidad de pantalla.
 
 Para regenerar los recursos después de compilar el CLI:
 

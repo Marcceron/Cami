@@ -513,23 +513,44 @@ pub fn paint_app_icon(ui: &egui::Ui, rect: egui::Rect) {
 }
 
 pub(crate) fn paint_brand_icon(painter: &egui::Painter, rect: egui::Rect) -> bool {
-    static ICON: OnceLock<Option<egui::ColorImage>> = OnceLock::new();
-    let image = ICON.get_or_init(|| {
+    static MASK: OnceLock<Option<image::GrayImage>> = OnceLock::new();
+    let mask = MASK.get_or_init(|| {
         let bytes = crate::appearance::assets().inside.as_deref().unwrap_or(include_bytes!("../../../cami/macos/Resources/Appearance/Inside.png"));
         let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
-        Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+        Some(image::GrayImage::from_fn(rgba.width(), rgba.height(), |x, y| image::Luma([rgba.get_pixel(x, y)[3]])))
     });
-    let Some(image) = image else { return false };
-    let id = egui::Id::unique("figcraft_app_icon");
+    let Some(mask) = mask else { return false };
+    if !rect.is_positive() || !rect.is_finite() {
+        return false;
+    }
     let ctx = painter.ctx();
-    let texture = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)).unwrap_or_else(|| {
-        let texture = ctx.load_texture("figcraft-app-icon", image.clone(), egui::TextureOptions::LINEAR);
-        ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
+    let ppp = ctx.pixels_per_point();
+    let size = egui::vec2(mask.width() as f32, mask.height() as f32);
+    let scale = (rect.width() / size.x).min(rect.height() / size.y) * ppp;
+    let pixels = [(size.x * scale).round().clamp(1.0, 1024.0) as u32, (size.y * scale).round().clamp(1.0, 1024.0) as u32];
+    // Filter the alpha mask for the actual physical pixels instead of reducing a large texture
+    // with a single bilinear sample. Cache a few sizes for menus, About and display-scale changes.
+    type Cached = Vec<([u32; 2], egui::TextureHandle)>;
+    let id = egui::Id::unique("cami_brand_icon_sizes");
+    let mut cached = ctx.data(|data| data.get_temp::<Cached>(id)).unwrap_or_default();
+    let texture = if let Some((_, texture)) = cached.iter().find(|(at, _)| *at == pixels) {
+        texture.clone()
+    } else {
+        let alpha = image::imageops::resize(mask, pixels[0], pixels[1], image::imageops::FilterType::Lanczos3);
+        let rgba: Vec<u8> = alpha.as_raw().iter().flat_map(|a| [255, 255, 255, *a]).collect();
+        let image = egui::ColorImage::from_rgba_unmultiplied([pixels[0] as usize, pixels[1] as usize], &rgba);
+        let texture = ctx.load_texture("cami-brand-icon", image, egui::TextureOptions::LINEAR);
+        if cached.len() == 8 {
+            drop(cached.remove(0));
+        }
+        cached.push((pixels, texture.clone()));
+        ctx.data_mut(|data| data.insert_temp(id, cached));
         texture
-    });
-    let size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
-    let scale = (rect.width() / size.x).min(rect.height() / size.y);
-    let fitted = egui::Rect::from_center_size(rect.center(), size * scale);
+    };
+    let drawn = egui::vec2(pixels[0] as f32 / ppp, pixels[1] as f32 / ppp);
+    let min = rect.center() - drawn / 2.0;
+    let min = egui::pos2((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
+    let fitted = egui::Rect::from_min_size(min, drawn);
     let tint = if ctx.global_style().visuals.dark_mode { CAMI_GREEN } else { Color32::BLACK };
     painter.image(texture.id(), fitted, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), tint);
     true
@@ -593,6 +614,44 @@ mod tests {
             texture = Some(mesh.texture_id);
             out.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn inside_mark_filters_edges_at_the_current_display_density() {
+        let ctx = crate::framework::headless_context();
+        let mut sizes = Vec::new();
+        let mut textures = Vec::new();
+        for native in [1.0, 2.0, 1.0] {
+            let mut input = egui::RawInput::default();
+            input.viewports.insert(egui::ViewportId::ROOT, egui::ViewportInfo { native_pixels_per_point: Some(native), ..Default::default() });
+            let mut out = ctx.run_ui(input, |ui| {
+                let rect = egui::Rect::from_min_size(egui::pos2(10.25, 10.25), egui::vec2(24.0, 24.0));
+                assert!(super::paint_brand_icon(ui.painter(), rect));
+            });
+            let mesh = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) => Some(m),
+                    _ => None,
+                })
+                .unwrap();
+            textures.push(mesh.texture_id);
+            if let Some(updates) = out.textures_delta.set.get(&mesh.texture_id) {
+                let egui::ImageData::Color(image) = &updates.last().unwrap().image;
+                assert!(image.pixels.iter().any(|p| p.a() > 0 && p.a() < 255), "edges have partial coverage");
+                sizes.push(image.size);
+            }
+            for v in &mesh.vertices {
+                let p = v.pos * ctx.pixels_per_point();
+                assert!((p.x - p.x.round()).abs() < 0.001 && (p.y - p.y.round()).abs() < 0.001, "physical pixel alignment");
+            }
+            out.textures_delta.clear();
+        }
+        assert_eq!(sizes.len(), 2, "returning to a display reuses its texture");
+        assert!(sizes[1][0] > sizes[0][0] && sizes[1][1] > sizes[0][1], "denser displays get more pixels");
+        assert_eq!(textures[0], textures[2]);
+        assert_ne!(textures[0], textures[1]);
     }
 
     use super::*;

@@ -29,7 +29,7 @@ fn load() -> Assets {
                 .ok()
                 .and_then(|v| String::from_utf8(v).ok())
                 .map(|v| v.trim().to_owned()),
-            icon: read("App.png"),
+            icon: read("Dock.png"),
             inside: read("Inside.png"),
             regular: read("InterTight-Regular.ttf"),
             semibold: read("InterTight-Semibold.ttf"),
