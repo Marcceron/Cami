@@ -133,3 +133,50 @@ El interruptor de acceso del Launcher sigue decidiendo; este enlace no lo activa
 ## Rendimiento de las animaciones
 
 El paquete para uso diario se compila con `--release`, incluidas las rutinas de interpolación, interfaz y render. La primera compilación optimizada tarda más; las siguientes reutilizan sus dependencias. La miniatura de Interacción usa una demostración vectorial predeterminada que muestra la dirección y el tipo de movimiento, con la duración y la curva elegidas. Solicita el siguiente cuadro sin una espera adicional y no rasteriza los componentes del archivo. El diseño real se reproduce en Play.
+
+## Distribución pública para Mac con Apple Silicon
+
+`camaleon/VERSION` es la versión independiente de Camaleón (`0.23.0` inicialmente); no modifica
+la versión del código original. Cada distribución lleva ese número en el paquete y en Acerca de.
+
+```sh
+./camaleon/prepare-release.sh
+```
+
+El script compila y verifica una app independiente, crea un DMG y `SHA256SUMS.txt` en
+`target/camaleon/releases/<versión>/`. El DMG contiene la app, el acceso a Aplicaciones y las
+instrucciones. Las licencias y los avisos de los recursos se conservan dentro de la app.
+Esta operación no instala, publica ni reemplaza la app local.
+
+El paquete público omite las variables y rutas del perfil de desarrollo. Usa las preferencias
+de cada persona en `~/Library/Application Support/FigCraft Camaleón`, separadas de FigCraft.
+No contiene documentos, tokens ni permisos concedidos en el equipo que lo compila. El acceso de
+agentes requiere el permiso inicial de cada persona. Las actualizaciones conservan esa carpeta.
+
+### Avisos de actualización
+
+Al abrir la app, Camaleón consulta las publicaciones estables de `Marcceron/figcraft`; también
+ofrece Help → Check for Updates. Solo ofrece una versión posterior con el DMG de Camaleón para
+Apple Silicon. Un borrador no se ofrece. No consulta el catálogo original ni instala paquetes
+de FigCraft. El aviso abre la página de descarga y recuerda guardar y cerrar antes de sustituir
+la app; el programa no reinicia ni instala automáticamente. Sin conexión, los documentos siguen
+funcionando y una consulta manual permite reintentarlo.
+
+La firma actual es local (ad hoc), sin Developer ID ni notarización de Apple. macOS puede bloquear
+estas compilaciones. Por eso esta primera distribución se prepara como prueba y se identifica
+claramente como tal. Para una distribución con firma reconocida hace falta una identidad de
+Apple Developer propia. El instalador compartido valida la identidad del equipo original;
+Camaleón no desactiva esa validación para instalarse automáticamente.
+
+### Publicar versiones nuevas
+
+1. Guarda los cambios probados en `codex/camaleon` y aumenta `camaleon/VERSION` y `CFBundleVersion`.
+2. Ejecuta las pruebas y `./camaleon/prepare-release.sh`.
+3. Etiqueta ese commit como `v<versión>` y sube la etiqueta a `origin`.
+4. Crea una publicación **en borrador** en tu fork y adjunta el DMG y `SHA256SUMS.txt`.
+5. Revisa las notas, las limitaciones y la instalación en otro Mac antes de publicar.
+
+Cuando publiques una versión estable, las copias distribuidas la detectarán la próxima vez
+que se abran o cuando la persona pulse Check for Updates. No es necesario darles acceso a GitHub
+ni a este repositorio de trabajo. El canal público es independiente de las actualizaciones
+administradas de la app local, que conserva `FIGCRAFT_MANAGED_UPDATES=1`.

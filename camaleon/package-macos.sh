@@ -14,6 +14,11 @@ profile="$workspace/.figcraft-grid-profile"
 artifacts="$repo/target/camaleon"
 template="$repo/camaleon/macos"
 destination="$workspace/$app_name"
+distribution=0
+if [ "${1:-}" = --distribute ] && [ "$#" -eq 1 ]; then
+    distribution=1
+    shift
+fi
 
 [ "$(/usr/bin/uname -s)" = Darwin ] || fail 'Camaleón se empaqueta en macOS.'
 
@@ -21,10 +26,12 @@ verify_package() {
     plist="$1/Contents/Info.plist"
     [ "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$plist")" = "$bundle_id" ] ||
         fail "El paquete no corresponde a Camaleón: $1"
-    [ "$(/usr/bin/plutil -extract LSEnvironment.FIGCRAFT_CONFIG_DIR raw "$plist")" = "$profile" ] ||
-        fail "El paquete apunta a otro perfil: $1"
-    [ "$(/usr/bin/plutil -extract LSEnvironment.FIGCRAFT_MANAGED_UPDATES raw "$plist")" = 1 ] ||
-        fail "El paquete no tiene actualizaciones administradas: $1"
+    if [ "$distribution" -eq 0 ]; then
+        [ "$(/usr/bin/plutil -extract LSEnvironment.FIGCRAFT_CONFIG_DIR raw "$plist")" = "$profile" ] ||
+            fail "El paquete apunta a otro perfil: $1"
+        [ "$(/usr/bin/plutil -extract LSEnvironment.FIGCRAFT_MANAGED_UPDATES raw "$plist")" = 1 ] ||
+            fail "El paquete no tiene actualizaciones administradas: $1"
+    fi
     /usr/bin/codesign --verify --deep --strict "$1"
     [ -x "$1/Contents/MacOS/figcraft-cli" ] || fail 'El paquete no incluye el cliente MCP de Camaleón.'
     [ -x "$1/Contents/MacOS/figcraft-codex-mcp" ] || fail 'El paquete no incluye el punto de entrada de Codex.'
@@ -75,7 +82,7 @@ if [ "${1:-}" = --install ] && [ "$#" -eq 2 ]; then
     exit 0
 fi
 
-[ "$#" -eq 0 ] || fail "Uso: $0 [--install 'ruta al paquete']"
+[ "$#" -eq 0 ] || fail "Uso: $0 [--distribute | --install 'ruta al paquete']"
 
 version=$(/usr/bin/awk '
     /^\[workspace\.package\]/ { package = 1; next }
@@ -94,8 +101,17 @@ app="$build/$app_name"
 /usr/bin/install -m 755 "$repo/camaleon/mcp.sh" "$app/Contents/MacOS/figcraft-codex-mcp"
 /usr/bin/ditto "$template/Resources" "$app/Contents/Resources"
 /usr/bin/install -m 644 "$template/Info.plist" "$app/Contents/Info.plist"
-/usr/bin/plutil -replace CFBundleShortVersionString -string "${version%%-*}" "$app/Contents/Info.plist"
-/usr/bin/plutil -insert LSEnvironment.FIGCRAFT_CONFIG_DIR -string "$profile" "$app/Contents/Info.plist"
+/usr/bin/install -m 644 "$repo/camaleon/VERSION" "$app/Contents/Resources/CamaleonVersion.txt"
+camaleon_version=$(cat "$repo/camaleon/VERSION")
+/usr/bin/plutil -replace CFBundleShortVersionString -string "$camaleon_version" "$app/Contents/Info.plist"
+if [ "$distribution" -eq 1 ]; then
+    /usr/bin/plutil -remove LSEnvironment "$app/Contents/Info.plist"
+    /usr/bin/install -m 644 "$repo/LICENSE-MIT" "$app/Contents/Resources/LICENSE-MIT"
+    /usr/bin/install -m 644 "$repo/LICENSE-APACHE" "$app/Contents/Resources/LICENSE-APACHE"
+    /usr/bin/install -m 644 "$repo/NOTICE" "$app/Contents/Resources/NOTICE"
+else
+    /usr/bin/plutil -insert LSEnvironment.FIGCRAFT_CONFIG_DIR -string "$profile" "$app/Contents/Info.plist"
+fi
 /usr/bin/codesign --force --sign - --timestamp=none "$app/Contents/MacOS/figcraft-cli"
 /usr/bin/codesign --force --sign - --timestamp=none "$app/Contents/MacOS/figcraft-codex-mcp"
 /usr/bin/codesign --force --sign - --timestamp=none "$app"

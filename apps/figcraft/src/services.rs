@@ -70,7 +70,8 @@ fn platform_dir() -> Option<PathBuf> {
 /// portable keeps its settings; the original stays for an installed app. No platform folder: none.
 pub(crate) fn settings_dir(probe: &craft_settings::Probe) -> Option<PathBuf> {
     use craft_settings::{Location, Portable, Rule};
-    let resolved = craft_settings::paths::resolve(APP_ID, &Portable::DEFAULT, &Location::Auto, probe);
+    let app_id = if figcraft_ui_egui::appearance::camaleon_version().is_some() { "FigCraft Camaleón" } else { APP_ID };
+    let resolved = craft_settings::paths::resolve(app_id, &Portable::DEFAULT, &Location::Auto, probe);
     match (&resolved.rule, &resolved.dir, &probe.platform_config_dir) {
         (Rule::Portable, Some(dir), Some(platform)) => seed(dir, &platform.join(APP_ID)),
         // The current directory instead: settings would follow wherever the app was started.

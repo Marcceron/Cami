@@ -500,6 +500,10 @@ pub fn brand(size: f32) -> FontId {
 /// The two-tone Archivo wordmark used in the home sidebar and About window.
 pub fn paint_wordmark(painter: &egui::Painter, left_center: egui::Pos2, size: f32, t: &Tokens) {
     let font = brand(size);
+    if crate::appearance::camaleon_version().is_some() {
+        painter.text(left_center, egui::Align2::LEFT_CENTER, "Camaleón", font, t.accent_text);
+        return;
+    }
     let fig = painter.layout_no_wrap("Fig".into(), font.clone(), t.text);
     let fig_width = fig.size().x;
     painter.galley(egui::pos2(left_center.x, left_center.y - fig.size().y / 2.0), fig, t.text);

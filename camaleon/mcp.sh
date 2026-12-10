@@ -10,7 +10,8 @@ done
 bin_dir=$(CDPATH='' cd -P "$(dirname "$entry")" && pwd)
 # The suite launcher invokes <app>-cli mcp; direct Codex registration invokes this wrapper alone.
 if [ "${1:-}" = mcp ]; then shift; fi
-profile=$(/usr/libexec/PlistBuddy -c 'Print :LSEnvironment:FIGCRAFT_CONFIG_DIR' "$bin_dir/../Info.plist")
+profile=$(/usr/libexec/PlistBuddy -c 'Print :LSEnvironment:FIGCRAFT_CONFIG_DIR' "$bin_dir/../Info.plist" 2>/dev/null || true)
+if [ -z "$profile" ]; then profile="$HOME/Library/Application Support/FigCraft Camaleón"; fi
 export FIGCRAFT_CONFIG_DIR="$profile"
 state="$profile/state.json"
 pref() { /usr/bin/plutil -extract "$1" raw -o - "$state" 2>/dev/null || true; }

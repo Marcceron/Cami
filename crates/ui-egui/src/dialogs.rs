@@ -30,6 +30,8 @@ pub(crate) use export::{fig_exported, file_saved};
 pub use menu_input::MenuInput;
 use menu_input::menu_input_dialog;
 pub mod branch_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod camaleon_updates;
 pub mod credits;
 pub mod import_report;
 pub mod missing_fonts;
@@ -183,6 +185,13 @@ fn about_body(ui: &mut egui::Ui, t: &Tokens) {
         });
     });
     ui.add_space(12.0);
+    if crate::appearance::camaleon_version().is_some() {
+        ui.label(tr("Independent edition based on FigCraft by the ArtCraft team and community. Not an official ArtCraft build."));
+        ui.hyperlink_to("Marcceron/figcraft", "https://github.com/Marcceron/figcraft");
+        ui.hyperlink_to(tr("Downloads and updates"), "https://github.com/Marcceron/figcraft/releases");
+        ui.label(tr("Dual-licensed MIT OR Apache-2.0."));
+        return;
+    }
     ui.label(tr(
         "Interface design and prototyping. A free, open-source, clean-room design tool written from scratch in Rust, part of the ArtCraft Crafting Apps.",
     ));

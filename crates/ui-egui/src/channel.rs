@@ -34,7 +34,13 @@ pub fn is_nightly() -> bool {
 /// The app's name: the window title, About and the launcher's dialog say "FigCraft Nightly" for
 /// the Nightly build, so a window is never mistaken for the stable app's.
 pub fn name() -> &'static str {
-    if is_nightly() { "FigCraft Nightly" } else { "FigCraft" }
+    if crate::appearance::camaleon_version().is_some() {
+        "FigCraft Camaleón"
+    } else if is_nightly() {
+        "FigCraft Nightly"
+    } else {
+        "FigCraft"
+    }
 }
 
 /// The commit this Nightly was built from, for its About window and a bug report.
@@ -53,6 +59,9 @@ pub fn describe() -> String {
 
 /// The bundled version as shown, tagged with the channel when it is the Nightly's.
 pub fn version() -> String {
+    if let Some(version) = crate::appearance::camaleon_version() {
+        return version.to_owned();
+    }
     let version = &channel().version;
     if is_nightly() { format!("{version} (nightly-v1)") } else { version.clone() }
 }

@@ -14,6 +14,8 @@ use craft_update::stack_dialogs::{CheckChoice, UpdateCheckDialog};
 use craft_update::updater::{Action, Status, Updater};
 
 pub(crate) struct Runtime {
+    #[cfg(not(target_arch = "wasm32"))]
+    camaleon: Option<super::camaleon_updates::Runtime>,
     /// The updater; `None` for the Launcher-managed Nightly, which never updates itself.
     #[cfg(not(target_arch = "wasm32"))]
     updater: Option<Updater>,
@@ -37,7 +39,9 @@ impl Default for Runtime {
     fn default() -> Self {
         Self {
             #[cfg(not(target_arch = "wasm32"))]
-            updater: Some(Updater::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION"))),
+            camaleon: crate::appearance::camaleon_version().map(super::camaleon_updates::Runtime::new),
+            #[cfg(not(target_arch = "wasm32"))]
+            updater: crate::appearance::camaleon_version().is_none().then(|| Updater::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION"))),
             #[cfg(not(target_arch = "wasm32"))]
             startup_check: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -73,6 +77,7 @@ impl FigApp {
     /// the update pins.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn disable_updates(&mut self) {
+        self.updates_rt.camaleon = None;
         self.updates_rt.updater = None;
         self.updates_rt.startup_check = false;
         self.updates_rt.check_requested = false;
@@ -83,7 +88,7 @@ pub(crate) fn check(app: &mut FigApp) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         // A build without an updater has no check to run (the Nightly is updated by the Launcher).
-        if app.updates_rt.updater.is_some() {
+        if app.updates_rt.updater.is_some() || app.updates_rt.camaleon.is_some() {
             app.updates_rt.check_requested = true;
             if let Some(ctx) = &app.updates_rt.repaint {
                 ctx.request_repaint();
@@ -104,6 +109,10 @@ pub(crate) fn tick(app: &mut FigApp, ctx: &egui::Context) {
         rt.repaint = Some(ctx.clone());
         let check_requested = std::mem::take(&mut rt.check_requested);
         let startup_check = rt.startup_check;
+        if let Some(camaleon) = rt.camaleon.as_mut() {
+            camaleon.tick(ctx, startup_check, check_requested);
+            return;
+        }
         let Some(updater) = rt.updater.as_mut() else { return };
         if check_requested {
             updater.check_now();
@@ -136,6 +145,9 @@ pub(crate) fn show(app: &mut FigApp, ui: &mut egui::Ui) {
         }
         // The updater asks to close only when no document has unsaved changes; the install starts when the app exits.
         let clean = !app.session.docs.iter().any(|d| d.is_dirty());
+        if let Some(camaleon) = app.updates_rt.camaleon.as_mut() {
+            camaleon.show(&ctx);
+        }
         // A build without an updater (the Launcher-managed Nightly) has no update flow and no update dialog.
         if let Some(updater) = app.updates_rt.updater.as_mut() {
             // Answered before the dialog is kept open below, so a dismissed outcome does not open again at once.
