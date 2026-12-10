@@ -9,7 +9,7 @@ use crate::exchange::{self, Next};
 use crate::exchange_tests::{FILE, TOKEN, background, library};
 
 fn team_link() -> String {
-    format!("figcraft://join?host=127.0.0.1:47910&file={FILE}&team=1")
+    format!("cami://join?host=127.0.0.1:47910&file={FILE}&team=1")
 }
 
 fn resolved(file: &str) -> ServerMsg {
@@ -37,7 +37,7 @@ fn a_team_list_answer_about_another_file_or_a_refusal_opens_nothing() {
     let (reply, _) = background(req(), &[ServerMsg::Refused { reason: "that file isn't shared now".into() }]);
     assert!(matches!(reply, NetReply::Library(Err(e)) if e.contains("isn't shared")));
     // A join code still isn't a library's link.
-    let code = NetRequest::Library { link: "figcraft://join?server=ws://127.0.0.1:47910/&code=K7M2QX9TD".into(), req: LibraryReq::Usage };
+    let code = NetRequest::Library { link: "cami://join?server=ws://127.0.0.1:47910/&code=K7M2QX9TD".into(), req: LibraryReq::Usage };
     let Some(Next::Done(events, None)) = exchange::background(1, code) else { panic!("not answered at once") };
     assert!(matches!(events.as_slice(), [Event::Net { reply, .. }] if matches!(**reply, NetReply::Library(Err(_)))));
 }

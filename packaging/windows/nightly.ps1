@@ -86,7 +86,7 @@ try {
   $env:FIGCRAFT_OVERRIDE_VERSION = $Version
   $env:FIGCRAFT_REQUIRE_WINRES = '1'
   $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-  cargo build --release --locked -p figcraft --target $Target
+  cargo build --release --locked -p cami --target $Target
   if ($LASTEXITCODE -ne 0) { throw "nightly cargo build failed: $LASTEXITCODE" }
 } finally {
   $env:FIGCRAFT_BUILD_CHANNEL = $oldChannel

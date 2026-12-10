@@ -56,3 +56,10 @@ egui's default fonts (compiled into the `egui`/`epaint` crates) keep their own l
 - Inter Tight Regular and Semibold, The Inter Project Authors, [Google Fonts, version 9](https://fonts.google.com/specimen/Inter+Tight), OFL-1.1.
 - Phosphor Light and its glyph assignments, Phosphor Icons, [web package 2.1.1](https://github.com/phosphor-icons/web/tree/v2.1.1), MIT.
 - The Camaleón app mark was generated for this edition with OpenAI ImageGen.
+
+
+## Cami brand artwork
+
+- `cami/artwork/App.svg` and `cami/artwork/Inside.svg`: original SVGs supplied by the project owner for Cami on 2026-12-10. Included with the owner's authorization; brand rights remain with the owner.
+- `cami/artwork/Inside-mask.svg`: the supplied inside mark with white fills for runtime tinting; geometry unchanged.
+- `cami/macos/Resources/Appearance/App.png`, `Inside.png`, `Cami.icns`, and `CamiDocument.*`: generated from those SVGs by `cami/make-icons.sh` and `cami/make-document-icon.sh`. The inside mark is tinted #00FF8F in dark mode and #000000 in light mode.

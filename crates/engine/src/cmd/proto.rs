@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "proto.interaction.add",
             "Add interaction",
-            "{id?, trigger? {type: onClick|onHover|onPress|onDrag|mouseEnter|mouseLeave|mouseDown|mouseUp|afterDelay {ms}|keyPress {key (a key or a combination: Shift+K, Ctrl+Alt+Delete; or a controller button: Gamepad A|B|X|Y|LB|RB|LT|RT|View|Menu|LS|RS|Up|Down|Left|Right|Home)}|keyRelease {key (as keyPress; fires as it comes back up)}|afterVideoEnds|videoTime {secs} (both on a layer with a video fill; each time round when it loops)}, action {type: navigate {preserveScroll?}|back|scrollTo {offset? [x, y] (where the layer ends up from the top-left)}|openOverlay {position?, anchor? screen|triggerInside|triggerOutside (default screen; the trigger ones measure the position preset on the layer that opens the overlay: outside puts top presets above it and bottom presets below it, edges lined up), offset? [x, y] (position manual: the overlay's top-left from the top-left of the layer that opens it; without it, right below that layer), close_on_outside? (default true), background?}|swapOverlay|closeOverlay|openUrl {url, openInNewTab? (default true; false opens it in place of the prototype where the viewer's tab can go there: the web build)}|changeTo|setVariable {variable, value | expression (text, e.g. \"count + 1\")}|setVariableMode {collection, mode}|conditional {blocks [{condition? | expression? (text, e.g. \"count >= 3\"), actions}]}|video {dest (a layer with a video fill), op playPause|play|pause|muteUnmute|mute|unmute|skipForward|skipBackward|skipTo, secs? (how far a skip goes, or where skipTo goes; 0–86400)} (mute is state only: FigCraft plays videos without sound), dest?}, actions? [..], dest? (without action: a click-navigate to it), transition? {type: instant|dissolve|smartAnimate|moveIn|moveOut|push|slideIn|slideOut, direction?: left|right|top|bottom}, durationMs? | duration_ms?, easing? linear|easeIn|easeOut|easeInOut|easeInBack|easeOutBack|easeInOutBack|gentle|quick|bouncy|slow|{customBezier {x1, y1, x2, y2}}|{customSpring {mass, stiffness, damping}}, delayMs? | delay_ms? (mouse enter, leave, down and up: how long after the gesture the actions run; keyPress: how long the key must be held before it fires, a release sooner cancels it; keyRelease: fires only when the key was held at least this long; up to 600000)} — or {id, dest} for a click-navigate. Returns {index}",
+            "{id?, trigger? {type: onClick|onHover|onPress|onDrag|mouseEnter|mouseLeave|mouseDown|mouseUp|afterDelay {ms}|keyPress {key (a key or a combination: Shift+K, Ctrl+Alt+Delete; or a controller button: Gamepad A|B|X|Y|LB|RB|LT|RT|View|Menu|LS|RS|Up|Down|Left|Right|Home)}|keyRelease {key (as keyPress; fires as it comes back up)}|afterVideoEnds|videoTime {secs} (both on a layer with a video fill; each time round when it loops)}, action {type: navigate {preserveScroll?}|back|scrollTo {offset? [x, y] (where the layer ends up from the top-left)}|openOverlay {position?, anchor? screen|triggerInside|triggerOutside (default screen; the trigger ones measure the position preset on the layer that opens the overlay: outside puts top presets above it and bottom presets below it, edges lined up), offset? [x, y] (position manual: the overlay's top-left from the top-left of the layer that opens it; without it, right below that layer), close_on_outside? (default true), background?}|swapOverlay|closeOverlay|openUrl {url, openInNewTab? (default true; false opens it in place of the prototype where the viewer's tab can go there: the web build)}|changeTo|setVariable {variable, value | expression (text, e.g. \"count + 1\")}|setVariableMode {collection, mode}|conditional {blocks [{condition? | expression? (text, e.g. \"count >= 3\"), actions}]}|video {dest (a layer with a video fill), op playPause|play|pause|muteUnmute|mute|unmute|skipForward|skipBackward|skipTo, secs? (how far a skip goes, or where skipTo goes; 0–86400)} (mute is state only: Cami plays videos without sound), dest?}, actions? [..], dest? (without action: a click-navigate to it), transition? {type: instant|dissolve|smartAnimate|moveIn|moveOut|push|slideIn|slideOut, direction?: left|right|top|bottom}, durationMs? | duration_ms?, easing? linear|easeIn|easeOut|easeInOut|easeInBack|easeOutBack|easeInOutBack|gentle|quick|bouncy|slow|{customBezier {x1, y1, x2, y2}}|{customSpring {mass, stiffness, damping}}, delayMs? | delay_ms? (mouse enter, leave, down and up: how long after the gesture the actions run; keyPress: how long the key must be held before it fires, a release sooner cancels it; keyRelease: fires only when the key was held at least this long; up to 600000)} — or {id, dest} for a click-navigate. Returns {index}",
             true,
             add
         ),
@@ -119,7 +119,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "proto.present",
             "Present",
-            "{start? (frame id; default: the selected frame, else the first flow, else the first frame), link? (a prototype link, `figcraft://present/<frame id>` as proto.link gives it: starts at its frame), window? (true: in an OS window of its own beside the editor, which stays usable and the prototype follows its edits; closing the window ends it; where the app can't open another window it presents in a tab, and says so; default false)}",
+            "{start? (frame id; default: the selected frame, else the first flow, else the first frame), link? (a prototype link, `cami://present/<frame id>` as proto.link gives it: starts at its frame), window? (true: in an OS window of its own beside the editor, which stays usable and the prototype follows its edits; closing the window ends it; where the app can't open another window it presents in a tab, and says so; default false)}",
             false,
             |s, p| {
                 let start = start_frame(s, p, "proto.present")?;
@@ -130,7 +130,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "proto.link",
             "Copy prototype link",
-            "{start? (frame id; default as proto.present)}  → {link, start}: a link to the prototype from that frame (`figcraft://present/<frame id>`); proto.present {link} or pasting it in the file presents from there",
+            "{start? (frame id; default as proto.present)}  → {link, start}: a link to the prototype from that frame (`cami://present/<frame id>`); proto.present {link} or pasting it in the file presents from there",
             false,
             |s, p| {
                 let start = start_frame(s, p, "proto.link")?;
@@ -333,8 +333,8 @@ fn rotation_of(v: &Value) -> Option<DeviceRotation> {
     }
 }
 
-/// Links to a prototype from one of its frames: `figcraft://present/<frame id>`.
-pub const PRESENT_LINK: &str = "figcraft://present/";
+/// Links to a prototype from one of its frames: `cami://present/<frame id>`.
+pub const PRESENT_LINK: &str = "cami://present/";
 
 /// The link to the prototype from `frame` (Cmd/Ctrl+L in the presenter, `proto.link`).
 pub fn present_link(frame: NodeId) -> String {
@@ -354,7 +354,7 @@ pub fn parse_present_link(s: &str) -> Option<NodeId> {
 fn start_frame(s: &Session, p: &Value, cmd: &str) -> Result<NodeId> {
     let ds = s.ds()?;
     let link = match string(p, "link") {
-        Some(l) => Some(parse_present_link(&l).ok_or_else(|| bad(cmd, "link: a prototype link, figcraft://present/<frame id>"))?),
+        Some(l) => Some(parse_present_link(&l).ok_or_else(|| bad(cmd, "link: a prototype link, cami://present/<frame id>"))?),
         None => None,
     };
     Ok(match link.or_else(|| id(p, "start")) {

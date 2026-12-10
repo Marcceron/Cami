@@ -74,7 +74,7 @@ fn an_emote_reaches_the_others_in_a_live_session() {
     assert_eq!(got, vec![Signal::emote("clap", page, 5.0, 6.0)]);
     // Ada's app shows it on the session's board, with the host's name.
     let (mut b, script_b) = session();
-    b.execute("collab.join", &json!({"link": "figcraft://join?host=a:1&file=f&token=t"})).unwrap();
+    b.execute("collab.join", &json!({"link": "cami://join?host=a:1&file=f&token=t"})).unwrap();
     push(&script_b, vec![Event::Welcome { info: info(Role::Guest, ada), peers: vec![peer(me, "Hana")] }, Event::Sync(ada_welcome)]);
     b.live_poll();
     assert!(b.live_shared() && crate::board::is_board(b.doc().unwrap()));

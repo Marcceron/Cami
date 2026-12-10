@@ -1,4 +1,4 @@
-//! FigCraft's in-app agent.
+//! Cami's in-app agent.
 //!
 //! Two provider dialects (OpenAI Chat Completions and Anthropic Messages), the tool-call loop on
 //! top of [`figcraft_mcp`]'s tool set, and the bridge that lets the loop run on its own thread

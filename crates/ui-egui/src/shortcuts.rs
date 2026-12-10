@@ -934,7 +934,7 @@ fn match_style_chord(m: Modifiers) -> bool {
 }
 
 /// Paste `t` into the edit: with the formatting it was copied with when it's the characters
-/// FigCraft last copied and `match_style` is off, otherwise in the style at the caret. In a mind
+/// Cami last copied and `match_style` is off, otherwise in the style at the caret. In a mind
 /// map node, a list of several lines becomes topics after it instead.
 fn paste_text(app: &mut FigApp, ctx: &Context, t: &str, match_style: bool) {
     if crate::menus::paste_mind_topics(app, t) {
@@ -1119,7 +1119,7 @@ fn text_shortcut(app: &mut FigApp, key: Key, physical: Option<Key>, m: Modifiers
 /// Tell the platform where the caret is (inside the composition while composing) so IME
 /// candidate windows open next to it.
 ///
-/// This is FigCraft's one custom IME producer. Geometry stays the actual caret (the composition
+/// This is Cami's one custom IME producer. Geometry stays the actual caret (the composition
 /// cursor while composing); the descriptor also carries the reviewed E21b payload: a stable
 /// per-edit owner, a viewport-scoped context generation, a bounded committed-text snapshot around
 /// the selection (UTF-8 byte offsets, reversed direction preserved, pre-edit excluded) and an

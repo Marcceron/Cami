@@ -21,7 +21,7 @@ fn page_on_disk(path: &str) -> String {
     ds.doc.node(ds.page).unwrap().name.clone()
 }
 
-/// The app has `path` open with an unsaved edit, after figcraft-cli renamed its page on disk.
+/// The app has `path` open with an unsaved edit, after cami-cli renamed its page on disk.
 fn app_and_cli(path: &str) -> Session {
     let mut setup = Session::new();
     setup.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
@@ -154,7 +154,7 @@ fn refresh_keeps_local_edits_and_retries_once_undone() {
     let _ = std::fs::remove_file(path);
 }
 
-/// A save from another process (figcraft-cli, say) that local edits keep out of the tab is said
+/// A save from another process (cami-cli, say) that local edits keep out of the tab is said
 /// once per save, listed on every refresh, and forgotten once the tab takes the file again.
 #[test]
 fn refresh_tells_once_when_local_edits_keep_another_apps_save_out() {

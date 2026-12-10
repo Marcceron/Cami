@@ -9,7 +9,7 @@ use crate::Session;
 use crate::live::{Access, Event, Role};
 use crate::live_tests::{info, push, serve_as, session};
 
-const LINK: &str = "figcraft://join?host=a:1&file=f&token=t";
+const LINK: &str = "cami://join?host=a:1&file=f&token=t";
 
 /// A file whose second page has a small layer far from the origin: (file, second page, layer).
 fn shared() -> (Document, NodeId, NodeId) {
@@ -32,7 +32,7 @@ fn join(s: &mut Session, script: &std::sync::Arc<std::sync::Mutex<crate::live_te
 #[test]
 fn a_link_with_a_layer_opens_on_it() {
     let (doc, page, layer) = shared();
-    for node in [layer.0.to_string(), format!("0:{}", layer.0), format!("figcraft://node/{}", layer.0)] {
+    for node in [layer.0.to_string(), format!("0:{}", layer.0), format!("cami://node/{}", layer.0)] {
         let (mut s, script) = session();
         let asked = join(&mut s, &script, &doc, &format!("{LINK}&node={node}"));
         assert_eq!(asked, LINK, "the server never sees `&node=`");
@@ -62,7 +62,7 @@ fn a_link_with_a_page_opens_on_that_page() {
 #[test]
 fn a_node_parameter_before_others_stays_in_the_link() {
     let (doc, _, layer) = shared();
-    let link = format!("figcraft://join?host=a:1&node={}&file=f&token=t", layer.0);
+    let link = format!("cami://join?host=a:1&node={}&file=f&token=t", layer.0);
     let (mut s, script) = session();
     let asked = join(&mut s, &script, &doc, &link);
     assert_eq!(asked, link, "the server gets the whole link, as before");

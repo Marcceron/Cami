@@ -182,7 +182,7 @@ impl P<'_> {
 
 /// Paint `icon` centred in `rect` (a 16-unit glyph scaled to fit) in `color`.
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
-    if icon == Icon::Logo && crate::appearance::app_icon().is_some() && crate::theme::paint_brand_icon(painter, rect) {
+    if icon == Icon::Logo && crate::theme::paint_brand_icon(painter, rect) {
         return;
     }
     if super::phosphor::paint(painter, rect, icon, color) {
@@ -1146,7 +1146,7 @@ fn draw(p: &P, icon: Icon) {
             p.path(&curve, false);
         }
         Logo => {
-            // FigCraft's own mark: the curled tail of the chameleon on the app icon. One bold
+            // Cami's own mark: the curled tail of the chameleon on the app icon. One bold
             // stroke: a shaft along the bottom, then three half turns, each tighter than the last.
             let mut tail = vec![(13.75, 13.0)];
             tail.extend(arc_pts(7.25, 8.0, 5.0, FRAC_PI_2, 3.0 * FRAC_PI_2));

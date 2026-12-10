@@ -85,7 +85,7 @@ pub struct Prefs {
     /// kept as recovery copies and open again, still unsaved, at the next start (off: quitting
     /// asks to save them).
     pub keep_unsaved: bool,
-    /// `figcraft://` invite links open this app (`collab.registerLinks`); `None`: on for installed
+    /// `cami://` invite links open this app (`collab.registerLinks`); `None`: on for installed
     /// builds, off for development builds.
     pub invite_links: Option<bool>,
     /// Installed plugins (Plugins menu), in menu order.
@@ -177,13 +177,13 @@ pub struct Prefs {
     pub shortcuts: BTreeMap<String, Vec<String>>,
     /// What agents in the open window may do (`pref.agents`, the Agents page of Preferences): Allow
     /// Agent Control, the port they connect on, the folders they open from and save to, and what
-    /// `figcraft-cli mcp` does while FigCraft is closed. `figcraft-cli` reads the same key from the
+    /// `cami-cli mcp` does while Cami is closed. `cami-cli` reads the same key from the
     /// saved preferences.
     #[serde(skip_serializing_if = "is_default_agents", deserialize_with = "read_agents")]
     pub agents: AgentSettings,
     /// The collaboration servers agents in the open window may reach (`pref.agents`
     /// `allowedServers`, the AI agents page of Preferences), as `--automation-allow-server` gives
-    /// them to `figcraft-cli mcp`: `ws://` or `wss://` addresses, never with a key. Empty: agents
+    /// them to `cami-cli mcp`: `ws://` or `wss://` addresses, never with a key. Empty: agents
     /// reach no server.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub agent_servers: Vec<String>,

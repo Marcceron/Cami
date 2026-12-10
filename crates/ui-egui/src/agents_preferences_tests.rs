@@ -1,5 +1,5 @@
 //! Preferences › AI agents… (#2963): the shared Agents page in a window of its own, over the agent
-//! settings `figcraft-cli mcp` reads too. Without the suite's `AI-MCP` flag it holds the person's own
+//! settings `cami-cli mcp` reads too. Without the suite's `AI-MCP` flag it holds the person's own
 //! consent (Let AI agents use this window) with Allow Agent Control and Control Port; with it, the launcher's switch decides and the page
 //! adds the rest.
 #![cfg(not(target_arch = "wasm32"))]
@@ -13,7 +13,7 @@ use crate::live_tests::{Harness, has_text, text_center, texts};
 /// The window's agents link with the suite's flag `mcp_flag`; the launcher lets no agents in, so no
 /// server starts.
 fn with_agents(h: &mut Harness, mcp_flag: bool) {
-    h.app.agents = Some(Agents::new(None, "FigCraft test".into(), AgentSwitch::fixed(mcp_flag, false), Box::new(|_, _| None)));
+    h.app.agents = Some(Agents::new(None, "Cami test".into(), AgentSwitch::fixed(mcp_flag, false), Box::new(|_, _| None)));
 }
 
 /// Preferences, then AI agents… from them.
@@ -97,7 +97,7 @@ fn a_refused_server_list_stays_in_the_field() {
 }
 
 // The consent is a checkbox a screen reader names by its label and a keyboard reaches, off by
-// default; turning it on keeps the choice where `figcraft-cli mcp` reads it and lets agents in.
+// default; turning it on keeps the choice where `cami-cli mcp` reads it and lets agents in.
 #[test]
 fn the_consent_is_a_named_checkbox_that_keeps_the_choice() {
     use egui::accesskit::{Action, Role, Toggled};

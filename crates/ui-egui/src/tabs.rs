@@ -162,7 +162,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
         let mut close = None;
         // A tab dragged off the strip, or "Open in new window", moves to a window of its own.
         let mut detach = None;
-        // Copy file ID: the file's link (`figcraft://file/<id>`), which an agent's call takes as its
+        // Copy file ID: the file's link (`cami://file/<id>`), which an agent's call takes as its
         // `document`.
         let mut copy_id = None;
         let mut dragging = None;

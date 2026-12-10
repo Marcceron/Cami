@@ -2,7 +2,7 @@
 # Check the macOS release artifacts exactly as users download them:
 #
 #   $DIST/figcraft-<version>-macos-<arch>.dmg       signed, notarized, ticket stapled
-#   $DIST/figcraft-cli-<version>-macos-<arch>.zip   (when apps/figcraft-cli exists) unpacked here; the binary inside must be
+#   $DIST/figcraft-cli-<version>-macos-<arch>.zip   (when apps/cami-cli exists) unpacked here; the binary inside must be
 #                                                    Developer ID signed with the hardened runtime,
 #                                                    timestamped and notarized
 #
@@ -82,7 +82,7 @@ done
 WORK="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/figcraft-verify.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-# ---- CLI zip (when apps/figcraft-cli exists) ----------------------------------------------------
+# ---- CLI zip (when apps/cami-cli exists) ----------------------------------------------------
 if [[ "$HAS_CLI" = 1 ]]; then
   echo "==> $(basename "$CLI_ZIP")"
   ditto -x -k "$CLI_ZIP" "$WORK/cli"

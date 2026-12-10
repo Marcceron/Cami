@@ -1,5 +1,5 @@
 //! The pointer on the canvas: each engine cursor ([`figcraft_engine::tools::Cursor`]) as one of
-//! the system's cursors, or as a small glyph FigCraft draws at the pointer with the system's
+//! the system's cursors, or as a small glyph Cami draws at the pointer with the system's
 //! hidden (a rotate cursor turned to its corner, the pen's states, the eyedropper, the comment
 //! pin, the crosshair of the shape and Text tools, the ink tools' round tip). The glyphs are original, drawn from lines and the code-drawn icons: no cursor images.
 
@@ -8,7 +8,7 @@ use figcraft_engine::tools::{Cursor, PenCursor};
 
 use crate::icons::{self, Icon};
 
-/// A cursor FigCraft draws.
+/// A cursor Cami draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Glyph {
     /// A curved double arrow about the direction (degrees, 0 = right, 90 = down) from the box's

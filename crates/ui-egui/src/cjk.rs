@@ -2,7 +2,7 @@
 //! for them, so the UI adds a face per script it needs: the UI language's, the scripts in the open file's names
 //! and comments, the language picker's and typed text. Desktop finds them among the installed
 //! fonts (the system font scan), only once one is needed, so English users load none; the web
-//! build has only the CJK faces built in from craft-fonts (`FIGCRAFT_EMBED_CJK`), else none (no
+//! build has only the CJK faces built in from craft-fonts (`CAMI_EMBED_CJK`), else none (no
 //! Bengali or Thai face is built in, so the web leaves them out).
 
 use std::sync::Arc;
@@ -137,7 +137,7 @@ fn shows(code: &str, web: bool) -> bool {
     }
     if code.split(['-', '_']).next().is_some_and(|b| b.eq_ignore_ascii_case("he") || b.eq_ignore_ascii_case("iw")) {
         // Desktop draws Hebrew with a system face (or bundled craft-fonts); the web leaves it out
-        // unless Noto Sans Hebrew is embedded (FIGCRAFT_EMBED_SCRIPTS=Hebr).
+        // unless Noto Sans Hebrew is embedded (CAMI_EMBED_SCRIPTS=Hebr).
         return figcraft_text::face_with_char('א', &["Noto Sans Hebrew"]).is_some();
     }
     if code.split('-').next() == Some("ta") {
@@ -147,7 +147,7 @@ fn shows(code: &str, web: bool) -> bool {
     }
     if code.split('-').next() == Some("hi") {
         // Desktop draws Hindi with an installed Devanagari face (#2014); the web has one only when
-        // Noto Sans Devanagari is embedded (FIGCRAFT_EMBED_SCRIPTS=Deva).
+        // Noto Sans Devanagari is embedded (CAMI_EMBED_SCRIPTS=Deva).
         return figcraft_text::face_with_char('ह', &["Noto Sans Devanagari"]).is_some();
     }
     let need = language(code);

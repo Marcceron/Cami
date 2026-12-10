@@ -394,7 +394,7 @@ impl Element {
 enum Place {
     Flow,
     /// The layer the code is generated for: placed like `Flow`, but an auto layout frame that hugs
-    /// its content keeps hugging (its size then follows the content, as FigCraft's layout does).
+    /// its content keeps hugging (its size then follows the content, as Cami's layout does).
     Root,
     At(f64, f64),
     Line {
@@ -620,7 +620,7 @@ impl<'a> Gen<'a> {
 
     /// A frame with auto layout: an `AutoLayout` (or, in grid mode, a `Grid`) that takes the box
     /// (fill, border, corners) itself. A `Border` pushes its content in by its thickness, so
-    /// the padding is written less the stroke weight, as FigCraft's layout ignores strokes (unless
+    /// the padding is written less the stroke weight, as Cami's layout ignores strokes (unless
     /// they are included). Where that would be negative the border sits behind the layout in a
     /// `Grid`, as for a frame without auto layout.
     fn auto_layout(&mut self, n: &Node, l: &AutoLayout, depth: usize, at: Place) -> Element {
@@ -639,7 +639,7 @@ impl<'a> Gen<'a> {
         let kids = self.ctx.kids(n);
         let vertical = l.mode == LayoutMode::Vertical;
         let mut absolute = false;
-        // Grid mode: where FigCraft's own layout puts each child.
+        // Grid mode: where Cami's own layout puts each child.
         let (cells, rows) =
             if grid { figcraft_layout::grid_place(self.ctx.doc, l, &figcraft_layout::flow_children(self.ctx.doc, n.id)) } else { (Vec::new(), 0) };
         let tracks = GridTracks::new(l, rows);
@@ -692,7 +692,7 @@ impl<'a> Gen<'a> {
             };
             line.kids.extend(self.layer(c, depth + 1, place));
         }
-        // The Toolkit grows a hugging layout to cover a child that ignores it; FigCraft's does not.
+        // The Toolkit grows a hugging layout to cover a child that ignores it; Cami's does not.
         let (aw, ah) = axes(n, at);
         let force = (absolute && aw == Sizing::Hug, absolute && ah == Sizing::Hug);
         let size = |e: &mut Element| {
@@ -923,7 +923,7 @@ impl<'a> Gen<'a> {
 
     /// Text: a `TextBlock`, in a `Grid` of the box's height when it is aligned to the middle or
     /// bottom of a fixed box. An explicit line height puts half the leading above the first line in
-    /// FigCraft and all of it below in Uno, so the text is moved down by the half-leading.
+    /// Cami and all of it below in Uno, so the text is moved down by the half-leading.
     fn text(&mut self, n: &Node, t: &TextData, at: Place) -> Element {
         let fixed = matches!(t.auto_resize, TextAutoResize::None | TextAutoResize::Truncate);
         let framed = fixed && t.align_v != TextAlignV::Top;
@@ -1124,7 +1124,7 @@ fn track_string(specs: &[figcraft_doc::GridTrack], count: usize) -> (String, boo
     (out.join(","), factor.is_none())
 }
 
-/// The calls a `Grid` takes for its tracks, spacing and padding. In grid mode FigCraft's `gap` is
+/// The calls a `Grid` takes for its tracks, spacing and padding. In grid mode Cami's `gap` is
 /// the space between columns and `cross_gap` between rows (`layout_grid` reads them as `gx`, `gy`),
 /// and the main and cross alignment are the children's default alignment in their cell.
 fn grid_calls(e: &mut Element, l: &AutoLayout, t: &GridTracks, pad: [f64; 4]) {
@@ -1176,7 +1176,7 @@ enum Leading {
 }
 
 /// The half-leading of a text style: `h = (L - (ascent + descent) / upem * size) / 2` for the
-/// explicit line height `L`, from the face FigCraft itself draws with. The number depends on the
+/// explicit line height `L`, from the face Cami itself draws with. The number depends on the
 /// fonts installed where `inspect.code` runs. `find_face` falls back to the default face, so
 /// `has_family` tells whether the family is really here.
 fn leading(s: &TextStyle) -> Leading {

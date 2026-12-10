@@ -1,4 +1,4 @@
-//! A layer's link (what Copy link to selection copies, `figcraft://node/<id>`) names that layer
+//! A layer's link (what Copy link to selection copies, `cami://node/<id>`) names that layer
 //! wherever a command takes a layer id, so an agent can be handed the link as it was copied (#2295).
 
 use figcraft_doc::NodeId;
@@ -37,7 +37,7 @@ fn a_link_reads_back_as_its_id_and_a_broken_one_is_refused() {
     for id in [NodeId(0), NodeId(7), NodeId(u64::MAX)] {
         assert_eq!(id_of(&json!(id.link())), Some(id), "{}", id.link());
     }
-    for broken in ["figcraft://node/", "figcraft://node/x", "figcraft://node/+3", "figcraft://comment/3"] {
+    for broken in ["cami://node/", "cami://node/x", "cami://node/+3", "cami://comment/3"] {
         assert_eq!(id_of(&json!(broken)), None, "{broken}");
     }
 }

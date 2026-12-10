@@ -7,7 +7,7 @@
 #   $DIST/figcraft-<version>-linux-<arch>.rpm       Fedora, openSUSE, RHEL, ...
 #   $DIST/figcraft-<version>-linux-<arch>.tar.gz    plain FHS-style tree (bin/, share/)
 #
-# figcraft-cli is built and shipped next to figcraft once apps/figcraft-cli exists.
+# figcraft-cli is built and shipped next to figcraft once apps/cami-cli exists.
 #
 # Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"] [--arch-tar-dir DIRECTORY]
 #
@@ -80,7 +80,7 @@ echo "==> FigCraft $VERSION for Linux $ARCH ($FORMATS; ${BINS[*]}; channel=${FIG
 if [[ "$SKIP_BUILD" = 0 ]]; then
   (cd "$ROOT" && cargo build --release --locked "${CARGO_PKGS[@]}" ${CROSS_TARGET:+--target "$CROSS_TARGET"})
   if [[ "$HAS_CLI" = 1 && "$IS_NIGHTLY" = 0 ]]; then
-    (cd "$ROOT" && cargo build --release --locked --target "$HOST_TRIPLE" -p figcraft-cli --example man-and-completions)
+    (cd "$ROOT" && cargo build --release --locked --target "$HOST_TRIPLE" -p cami-cli --example man-and-completions)
   fi
 fi
 BIN="$CARGO_TARGET_DIR/${CROSS_TARGET:+$CROSS_TARGET/}release"
@@ -100,7 +100,7 @@ done
 if [[ "$HAS_CLI" = 1 && "$IS_NIGHTLY" = 0 ]]; then
   CLI_DOCS="$CARGO_TARGET_DIR/$HOST_TRIPLE/release/examples/man-and-completions"
   if [[ ! -x "$CLI_DOCS" ]]; then
-    echo "error: $CLI_DOCS is not built (cargo build --release --target $HOST_TRIPLE -p figcraft-cli --example man-and-completions)" >&2
+    echo "error: $CLI_DOCS is not built (cargo build --release --target $HOST_TRIPLE -p cami-cli --example man-and-completions)" >&2
     exit 1
   fi
   "$CLI_DOCS" "$WORK/cli-docs"

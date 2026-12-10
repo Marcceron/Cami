@@ -16,13 +16,13 @@ fn invite() -> Invite {
 #[test]
 fn both_forms_read_back() {
     let i = invite();
-    assert_eq!(i.link(), format!("figcraft://join?host=192.168.1.20:47900&file=0123456789abcdef&token={TOKEN}"));
+    assert_eq!(i.link(), format!("cami://join?host=192.168.1.20:47900&file=0123456789abcdef&token={TOKEN}"));
     assert_eq!(Invite::parse(&i.link()), Ok(i.clone()));
     assert_eq!(Invite::parse(&i.url()), Ok(i.clone()));
     // Pasted with spaces, quotes or angle brackets, or with escapes.
     assert_eq!(Invite::parse(&format!("  <{}>\n", i.link())), Ok(i.clone()));
     assert_eq!(Invite::parse(&format!("\"{}\"", i.url())), Ok(i.clone()));
-    assert_eq!(Invite::parse(&format!("figcraft://join?host=192.168.1.20%3A47900&file=0123456789abcdef&token={TOKEN}")), Ok(i.clone()));
+    assert_eq!(Invite::parse(&format!("cami://join?host=192.168.1.20%3A47900&file=0123456789abcdef&token={TOKEN}")), Ok(i.clone()));
     // The secret never travels in the WebSocket request.
     assert_eq!(i.endpoint(), "ws://192.168.1.20:47900/");
     assert_eq!(i.server.display(), "192.168.1.20:47900");
@@ -42,7 +42,7 @@ fn hosts_can_be_v6_or_names() {
 fn server_links_carry_tls_and_a_path() {
     // A server behind a TLS reverse proxy, under a path: the server= form.
     let i = Invite { server: Endpoint { host: "figcraft.example.com:443".into(), path: "/live/".into(), secure: true, cert: None }, ..invite() };
-    assert_eq!(i.link(), format!("figcraft://join?server=wss://figcraft.example.com:443/live/&file=0123456789abcdef&token={TOKEN}"));
+    assert_eq!(i.link(), format!("cami://join?server=wss://figcraft.example.com:443/live/&file=0123456789abcdef&token={TOKEN}"));
     assert_eq!(i.url(), format!("wss://figcraft.example.com:443/live/?file=0123456789abcdef&token={TOKEN}"));
     assert_eq!(i.endpoint(), "wss://figcraft.example.com:443/live/");
     assert_eq!(i.server.display(), "wss://figcraft.example.com:443/live/");
@@ -50,14 +50,11 @@ fn server_links_carry_tls_and_a_path() {
     assert_eq!(Invite::parse(&i.url()), Ok(i.clone()));
     // The scheme's port when there's none, and a path without its last slash.
     assert_eq!(Invite::parse(&format!("wss://figcraft.example.com/live?file=0123456789abcdef&token={TOKEN}")), Ok(i.clone()));
-    assert_eq!(
-        Invite::parse(&format!("figcraft://join?server=wss%3A%2F%2Ffigcraft.example.com%2Flive%2F&file=0123456789abcdef&token={TOKEN}")),
-        Ok(i)
-    );
+    assert_eq!(Invite::parse(&format!("cami://join?server=wss%3A%2F%2Ffigcraft.example.com%2Flive%2F&file=0123456789abcdef&token={TOKEN}")), Ok(i));
     // A plain server at / is the same as an app's invite.
-    let plain = Invite::parse(&format!("figcraft://join?server=ws://10.0.0.5:47900&file=0123456789abcdef&token={TOKEN}")).unwrap();
+    let plain = Invite::parse(&format!("cami://join?server=ws://10.0.0.5:47900&file=0123456789abcdef&token={TOKEN}")).unwrap();
     assert_eq!(plain, Invite::new("10.0.0.5:47900", "0123456789abcdef", TOKEN));
-    assert!(plain.link().starts_with("figcraft://join?host=10.0.0.5:47900&"));
+    assert!(plain.link().starts_with("cami://join?host=10.0.0.5:47900&"));
 }
 
 #[test]
@@ -74,11 +71,10 @@ fn an_automation_server_allowlist_matches_the_parsed_origin_and_path_prefix() {
     assert!(!net.automation_join_allowed(&invite("ws://figcraft.example.com/team/"), &allowed));
     assert!(!net.automation_join_allowed(&invite("wss://figcraft.example.com:444/team/"), &allowed));
     assert!(!net.automation_join_allowed(&invite("wss://other.example.com/team/"), &allowed));
-    assert!(!net.automation_join_allowed(
-        "figcraft://join?server=wss://other.example.com/team/&file=0123456789abcdef&token=AbCdEfGhIjKlMnOpQrStUv",
-        &allowed
-    ));
-    assert!(!net.automation_join_allowed("figcraft://join?host=192.168.1.20:47900&file=0123456789abcdef&token=AbCdEfGhIjKlMnOpQrStUv", &allowed));
+    assert!(
+        !net.automation_join_allowed("cami://join?server=wss://other.example.com/team/&file=0123456789abcdef&token=AbCdEfGhIjKlMnOpQrStUv", &allowed)
+    );
+    assert!(!net.automation_join_allowed("cami://join?host=192.168.1.20:47900&file=0123456789abcdef&token=AbCdEfGhIjKlMnOpQrStUv", &allowed));
     assert!(!net.automation_join_allowed(&invite("wss://figcraft.example.com/team/"), &["wss://figcraft.example.com/team/?key=secret".to_string()]));
 
     // Publishing: the same match on the server's address, whose own key doesn't change it.
@@ -90,7 +86,7 @@ fn an_automation_server_allowlist_matches_the_parsed_origin_and_path_prefix() {
         "ws://figcraft.example.com/team/",
         "wss://figcraft.example.com:444/team/",
         "wss://other.example.com/team/?x=wss://figcraft.example.com/team/",
-        "figcraft://join?server=wss://figcraft.example.com/team/",
+        "cami://join?server=wss://figcraft.example.com/team/",
     ] {
         assert!(!net.automation_server_allowed(server, &allowed), "{server}");
     }
@@ -126,17 +122,17 @@ fn bad_links_are_refused_without_echoing_them() {
         String::new(),
         "hello".into(),
         format!("https://example.com/?token={secret}"),
-        format!("figcraft://node/12?token={secret}"),
-        format!("figcraft://join?file=abc&token={secret}"),
-        format!("figcraft://join?host=10.0.0.1&file=abc&token={secret}"),
-        format!("figcraft://join?host=10.0.0.1:0&file=abc&token={secret}"),
-        format!("figcraft://join?host=10.0.0.1:47900&token={secret}"),
-        "figcraft://join?host=10.0.0.1:47900&file=abc&token=short".into(),
-        format!("figcraft://join?host=10.0.0.1:47900&file=a/b&token={secret}"),
-        format!("figcraft://join?host=10.0.0.1:47900&file=abc&token={secret}%zz"),
-        format!("figcraft://join?server=http://10.0.0.1:47900/&file=abc&token={secret}"),
+        format!("cami://node/12?token={secret}"),
+        format!("cami://join?file=abc&token={secret}"),
+        format!("cami://join?host=10.0.0.1&file=abc&token={secret}"),
+        format!("cami://join?host=10.0.0.1:0&file=abc&token={secret}"),
+        format!("cami://join?host=10.0.0.1:47900&token={secret}"),
+        "cami://join?host=10.0.0.1:47900&file=abc&token=short".into(),
+        format!("cami://join?host=10.0.0.1:47900&file=a/b&token={secret}"),
+        format!("cami://join?host=10.0.0.1:47900&file=abc&token={secret}%zz"),
+        format!("cami://join?server=http://10.0.0.1:47900/&file=abc&token={secret}"),
         format!("wss://10.0.0.1:47900/?file=abc&token=short{secret}!"),
-        format!("figcraft://join?host=10.0.0.1:47900&file=abc&token={}", "x".repeat(3000)),
+        format!("cami://join?host=10.0.0.1:47900&file=abc&token={}", "x".repeat(3000)),
     ] {
         let e = Invite::parse(&bad).expect_err(&bad);
         assert!(!e.contains(secret), "{e}");
@@ -147,8 +143,8 @@ proptest! {
     #[test]
     fn the_parsers_survive_anything(s in ".{0,300}") {
         let _ = Invite::parse(&s);
-        let _ = Invite::parse(&format!("figcraft://join?{s}"));
-        let _ = Invite::parse(&format!("figcraft://join?server={s}"));
+        let _ = Invite::parse(&format!("cami://join?{s}"));
+        let _ = Invite::parse(&format!("cami://join?server={s}"));
         let _ = Invite::parse(&format!("ws://{s}"));
         let _ = Invite::parse(&format!("wss://{s}"));
         let _ = Endpoint::parse(&s);
@@ -194,7 +190,7 @@ const PIN_B64: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
 #[test]
 fn a_pinned_invite_names_its_certificate_in_both_forms_and_never_in_the_request() {
     let i = Invite { server: Endpoint::pinned("192.168.1.20:47900", PIN), ..invite() };
-    assert_eq!(i.link(), format!("figcraft://join?server=wss://192.168.1.20:47900/&cert={PIN_B64}&file=0123456789abcdef&token={TOKEN}"));
+    assert_eq!(i.link(), format!("cami://join?server=wss://192.168.1.20:47900/&cert={PIN_B64}&file=0123456789abcdef&token={TOKEN}"));
     assert_eq!(i.url(), format!("wss://192.168.1.20:47900/?cert={PIN_B64}&file=0123456789abcdef&token={TOKEN}"));
     for way in [i.link(), i.url()] {
         let back = Invite::parse(&way).unwrap();
@@ -219,13 +215,13 @@ fn malformed_or_misplaced_certificates_are_refused_without_echoing_the_link() {
         format!("wss://10.0.0.1:47900/?cert=+wcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc&{rest}"),
         format!("wss://10.0.0.1:47900/?cert=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwd&{rest}"),
         format!("wss://10.0.0.1:47900/?cert=&{rest}"),
-        format!("figcraft://join?server=wss://10.0.0.1:47900/&cert=%ZZ&{rest}"),
+        format!("cami://join?server=wss://10.0.0.1:47900/&cert=%ZZ&{rest}"),
         // On a plain address: never dropped (that would join without it).
         format!("ws://10.0.0.1:47900/?cert={PIN_B64}&{rest}"),
-        format!("figcraft://join?host=10.0.0.1:47900&cert={PIN_B64}&{rest}"),
+        format!("cami://join?host=10.0.0.1:47900&cert={PIN_B64}&{rest}"),
         // Two that disagree.
         format!("wss://10.0.0.1:47900/?cert={PIN_B64}&cert={other}&{rest}"),
-        format!("figcraft://join?server=wss://10.0.0.1:47900/%3Fcert%3D{PIN_B64}&cert={other}&{rest}"),
+        format!("cami://join?server=wss://10.0.0.1:47900/%3Fcert%3D{PIN_B64}&cert={other}&{rest}"),
     ] {
         let e = Invite::parse(&bad).expect_err(&bad);
         assert!(!e.contains(TOKEN) && !e.contains("10.0.0.1") && !e.contains("BwcH"), "{bad}: {e}");

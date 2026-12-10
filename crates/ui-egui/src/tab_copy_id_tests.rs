@@ -1,4 +1,4 @@
-//! A file tab's menu copies the file's link (`figcraft://file/<id>`), which an agent's call takes
+//! A file tab's menu copies the file's link (`cami://file/<id>`), which an agent's call takes
 //! as its `document`, so a user can paste it into a prompt to point the agent at that file and no
 //! other (#2295). Shift+F10 opens the menu of the focused tab.
 

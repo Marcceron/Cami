@@ -283,7 +283,7 @@ impl LiveLink for Link {
 }
 
 fn edit_link(file: &str) -> String {
-    format!("figcraft://join?server={SERVER}&file={file}&token=EditSecretEditSecret00")
+    format!("cami://join?server={SERVER}&file={file}&token=EditSecretEditSecret00")
 }
 
 /// The record of online file `file`, as the preferences file holds it.

@@ -31,15 +31,15 @@ pub fn is_nightly() -> bool {
     channel().nightly
 }
 
-/// The app's name: the window title, About and the launcher's dialog say "FigCraft Nightly" for
+/// The app's name: the window title, About and the launcher's dialog say "Cami Nightly" for
 /// the Nightly build, so a window is never mistaken for the stable app's.
 pub fn name() -> &'static str {
-    if crate::appearance::camaleon_version().is_some() {
-        "FigCraft Camaleón"
+    if crate::appearance::cami_version().is_some() {
+        "Cami"
     } else if is_nightly() {
-        "FigCraft Nightly"
+        "Cami Nightly"
     } else {
-        "FigCraft"
+        "Cami"
     }
 }
 
@@ -59,7 +59,7 @@ pub fn describe() -> String {
 
 /// The bundled version as shown, tagged with the channel when it is the Nightly's.
 pub fn version() -> String {
-    if let Some(version) = crate::appearance::camaleon_version() {
+    if let Some(version) = crate::appearance::cami_version() {
         return version.to_owned();
     }
     let version = &channel().version;
@@ -74,7 +74,7 @@ mod tests {
     fn without_an_installed_identity_the_app_is_the_stable_one() {
         // The other tests and the web build never install an identity.
         assert!(!is_nightly());
-        assert_eq!(name(), "FigCraft");
+        assert_eq!(name(), "Cami");
         assert_eq!(version(), crate::dialogs::VERSION);
     }
 }

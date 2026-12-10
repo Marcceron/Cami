@@ -224,9 +224,9 @@ pub fn paste_replace(app: &mut FigApp) {
     );
 }
 
-/// The marker FigCraft puts on the system clipboard for copied layers with no text/SVG mirror.
+/// The marker Cami puts on the system clipboard for copied layers with no text/SVG mirror.
 fn is_clipboard_marker(text: &str) -> bool {
-    text.starts_with("figcraft://clipboard/")
+    text.starts_with("cami://clipboard/")
 }
 
 /// Paste text from another app at `(cx, cy)` (`center`: centred there): a comment's link opens its
@@ -235,7 +235,7 @@ fn is_clipboard_marker(text: &str) -> bool {
 /// anything else becomes a text layer.
 fn paste_text(app: &mut FigApp, text: &str, (cx, cy): (f64, f64), center: bool) {
     let board = app.session.doc().is_ok_and(figcraft_engine::board::is_board);
-    if text.trim().starts_with("figcraft://comment/") {
+    if text.trim().starts_with("cami://comment/") {
         app.run("comment.open", json!({"link": text.trim()}));
     } else if text.trim().starts_with(figcraft_engine::cmd::proto::PRESENT_LINK) {
         app.run("proto.present", json!({"link": text.trim()}));

@@ -512,7 +512,7 @@ impl Brief {
                 json!({"command": "style.create", "params": {"type": "text", "name": name, "value": value}})
             });
         }
-        // FigCraft's design review checks against the same choices.
+        // Cami's design review checks against the same choices.
         out.push(json!({"command": "design.configure", "params": self.review_settings()}));
         // Shadows.
         for (name, y, blur, spread, alpha) in self.shadows() {

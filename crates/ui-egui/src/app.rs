@@ -222,7 +222,7 @@ impl FigApp {
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         // Before anything reads the keys: the window's Escape, which the runtime routes to no
-        // component while nothing has the keyboard, reaches FigCraft's handlers through egui.
+        // component while nothing has the keyboard, reaches Cami's handlers through egui.
         crate::framework::return_window_escape(&ctx);
         // Bind this input batch before controls or pointer input can replace its composing
         // target/caret. Outgoing IME receipts run after mutation and cannot authorize it.

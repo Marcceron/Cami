@@ -1,4 +1,4 @@
-//! The searchable drop-down menus under a field FigCraft draws itself (the font family picker, the
+//! The searchable drop-down menus under a field Cami draws itself (the font family picker, the
 //! component swap menu): a menu that offers its contents the full height on every pass, so a list
 //! that shrank while it was open (a search with no matches) grows back (egui#5225), with a header
 //! (the search field) that stays in place above the scrolled list.

@@ -2,7 +2,7 @@
 # Build, sign and (optionally) notarize the macOS release artifacts:
 #
 #   $DIST/figcraft-<version>-macos-<arch>.dmg          FigCraft.app on a drag-to-Applications DMG
-#   $DIST/figcraft-cli-<version>-macos-<arch>.zip      the headless CLI (when apps/figcraft-cli exists)
+#   $DIST/figcraft-cli-<version>-macos-<arch>.zip      the headless CLI (when apps/cami-cli exists)
 #
 # Usage: packaging/macos/package.sh [--arch universal|aarch64|x86_64] [--skip-build]
 #
@@ -194,7 +194,7 @@ if [[ "$HAS_CLI" = 1 ]]; then
   if [[ "$NOTARIZE" = 1 ]]; then notarize "$CLI_ZIP"; fi
   smoke_version "$WORK/bin/figcraft-cli" "$ARCH"
 else
-  warn "apps/figcraft-cli is not in this workspace: no CLI zip"
+  warn "apps/cami-cli is not in this workspace: no CLI zip"
   rm -f "$CLI_ZIP"
 fi
 

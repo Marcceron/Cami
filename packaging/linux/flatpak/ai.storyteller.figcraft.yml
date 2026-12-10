@@ -62,7 +62,7 @@ modules:
         # none here, so build without it (a warning, not an error).
         CRAFT_FONTS_DIR: /nonexistent
     build-commands:
-      - cargo --offline build --release --locked -p figcraft
+      - cargo --offline build --release --locked -p cami
       - install -Dm755 target/release/figcraft /app/bin/figcraft
       - install -Dm644 NOTICE /app/share/doc/figcraft/NOTICE
       - install -Dm644 packaging/linux/ai.storyteller.figcraft.desktop /app/share/applications/ai.storyteller.figcraft.desktop

@@ -31,7 +31,7 @@ image is not kept in this repo. License: see `LICENSE.txt`.
 - `figcraft-small.svg`: lighter trace (traced at 1024 px); also the hicolor scalable icon.
 - `figcraft-<size>.png` (16–1024): renders on the macOS grid; `packaging/macos/package.sh` builds
   the `.icns` from them.
-- `figcraft.ico`: Windows icon, 16–256 px, embedded in the `.exe` by `apps/figcraft/build.rs`.
+- `figcraft.ico`: Windows icon, 16–256 px, embedded in the `.exe` by `apps/cami/build.rs`.
 - `hicolor/<size>/apps/ai.storyteller.figcraft.png` (16–512) and `hicolor/scalable/...svg`:
   Linux icon theme; the 256 px one is also the runtime window icon off macOS.
 
@@ -51,7 +51,7 @@ pixel moves (ink, paper, shading and alpha are untouched).
 - `figcraft-nightly-<size>.png` (16–1024): the frames; `packaging/macos/nightly.sh` copies the
   committed `figcraft-nightly.icns` into the bundle instead of building one on the runner.
 - `figcraft-nightly.ico`: 32bpp DIB frames for 16–128 px and a PNG frame for 256; embedded in the
-  Nightly `.exe` by `apps/figcraft/build.rs`.
+  Nightly `.exe` by `apps/cami/build.rs`.
 - `figcraft-nightly.icns`: PNG slots for 16–1024, including the @2x ones.
 - `nightly-provenance.json`: the input and output hashes, the palette, the method and the
   generator's own hash.

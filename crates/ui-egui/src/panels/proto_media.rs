@@ -90,5 +90,5 @@ pub(crate) fn playback_section(app: &mut FigApp, ui: &mut Ui, doc: &Document, se
             }
         });
     }
-    widgets::note(ui, tr("Videos play without sound in FigCraft: Mute is saved, but nothing is heard either way."), t.text_secondary);
+    widgets::note(ui, tr("Videos play without sound in Cami: Mute is saved, but nothing is heard either way."), t.text_secondary);
 }

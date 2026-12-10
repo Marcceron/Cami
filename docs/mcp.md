@@ -1,59 +1,59 @@
-# FigCraft MCP server
+# Cami MCP server
 
-FigCraft ships a [Model Context Protocol](https://modelcontextprotocol.io) server so AI agents can
+Cami ships a [Model Context Protocol](https://modelcontextprotocol.io) server so AI agents can
 design with it: create and edit layers, run any menu command, inspect the result as JSON and look at
 it as a PNG. It speaks newline-delimited JSON-RPC 2.0 over stdio (MCP protocol `2025-06-18`;
 `2025-03-26` and `2024-11-05` clients are accepted too).
 
 ## Set up
 
-Build the CLI with `cargo build --release -p figcraft-cli` (the binary is
-`target/release/figcraft-cli`, `figcraft-cli.exe` on Windows), then register it with your agent tool
+Build the CLI with `cargo build --release -p cami-cli` (the binary is
+`target/release/cami-cli`, `cami-cli.exe` on Windows), then register it with your agent tool
 as a stdio MCP server by its absolute path (the build does not put it on `PATH`). There are two
-setups: the agent works in the open FigCraft window, where you watch it, or in a session of its own
+setups: the agent works in the open Cami window, where you watch it, or in a session of its own
 without a window.
 
-### In the open FigCraft window
+### In the open Cami window
 
-1. In FigCraft, open **Preferences › AI agents…** and tick **Let AI agents use this window** (off
+1. In Cami, open **Preferences › AI agents…** and tick **Let AI agents use this window** (off
    by default; **Allow Agent Control** stays on). With the Craft suite's `AI-MCP` flag on, that
    page has no such checkbox: turn on the ArtCraft Launcher's *Settings › AI agents* switch for
-   FigCraft instead (see below). FigCraft starts listening at once, no restart: on
+   Cami instead (see below). Cami starts listening at once, no restart: on
    a free loopback port (or the **Control Port** you set), with a token kept in an owner-only file
    in its settings folder, and it publishes where in `agent-connection.json` there. Unticking it,
    or turning Allow Agent Control off, stops it and removes the file. Only you can tick it: an
    agent's request can't change these settings, over any channel.
-2. Register `figcraft-cli mcp` with both automation roots and no `--headless`. Like every agent
+2. Register `cami-cli mcp` with both automation roots and no `--headless`. Like every agent
    entry point it refuses to start without them. Every call carries them, and the window runs it
    only while the folders it confines that call to lie inside them, checked with the very folders
-   the call then runs under: the agent folders (Preferences › AI agents…; `Documents/ArtCraft/Agents/FigCraft` unless you picked your
-   own), or the roots FigCraft was started with. Otherwise the call says so and nothing reaches the
+   the call then runs under: the agent folders (Preferences › AI agents…; `Documents/ArtCraft/Agents/Cami` unless you picked your
+   own), or the roots Cami was started with. Otherwise the call says so and nothing reaches the
    window. Giving the agent folder itself as both roots is enough. It picks its route when it
    starts: if agents were still off then, it runs headless in those folders, so restart the MCP
    server, or the agent tool, after turning agents on:
 
 ```sh
-/path/to/target/release/figcraft-cli mcp --automation-read-root /path/to/Documents/ArtCraft/Agents/FigCraft --automation-write-root /path/to/Documents/ArtCraft/Agents/FigCraft
+/path/to/target/release/cami-cli mcp --automation-read-root /path/to/Documents/ArtCraft/Agents/Cami --automation-write-root /path/to/Documents/ArtCraft/Agents/Cami
 ```
 
 ```json
-{"mcpServers": {"figcraft": {"command": "/path/to/target/release/figcraft-cli",
-  "args": ["mcp", "--automation-read-root", "/path/to/Documents/ArtCraft/Agents/FigCraft", "--automation-write-root", "/path/to/Documents/ArtCraft/Agents/FigCraft"]}}}
+{"mcpServers": {"figcraft": {"command": "/path/to/target/release/cami-cli",
+  "args": ["mcp", "--automation-read-root", "/path/to/Documents/ArtCraft/Agents/Cami", "--automation-write-root", "/path/to/Documents/ArtCraft/Agents/Cami"]}}}
 ```
 
 Before every call the CLI reads `agent-connection.json` and signs in with the challenge handshake
 (the window proves it holds the token first, and the token never crosses the wire), so the client's
-configuration holds no port and no token, and FigCraft may start, quit or restart while the client
+configuration holds no port and no token, and Cami may start, quit or restart while the client
 stays connected. What agents ask the window to read or write is confined to the agent folder,
-`Documents/ArtCraft/Agents/FigCraft` (made when missing), or to the folders set on the AI agents
+`Documents/ArtCraft/Agents/Cami` (made when missing), or to the folders set on the AI agents
 page (shown with the `AI-MCP` flag; once set, they apply without it too), unless the app was started
 with automation roots of its own, which apply instead; agents can't change these settings
 (`pref.agents` refuses every request from an agent or the control channel), and the
-`agent_folders` tool tells an agent where it may work. A call that finds FigCraft closed follows
-*When FigCraft is closed* (on the same page with the `AI-MCP` flag; start it by default): `launch`
+`agent_folders` tool tells an agent where it may work. A call that finds Cami closed follows
+*When Cami is closed* (on the same page with the `AI-MCP` flag; start it by default): `launch`
 starts it and waits for it, `headless` serves a session without a window instead (in the agent
 folders, or the automation roots given to `mcp`), and `error` answers with an error that asks to
-open FigCraft. `--when-closed launch|headless|error` overrides the saved setting. The channel takes requests of
+open Cami. `--when-closed launch|headless|error` overrides the saved setting. The channel takes requests of
 up to 1 MiB and answers with up to 8 MiB: put large images in a file in the agent folder and open it
 rather than sending them inline. A Nightly never listens, and neither does a window started with
 `--control` (that channel stays the script's, see below).
@@ -61,29 +61,29 @@ rather than sending them inline. A Nightly never listens, and neither does a win
 This is the same agent link every Craft app has (craft-libs `craft_automation::agents::AgentLink`).
 With the Craft suite's `AI-MCP` flag on, the ArtCraft Launcher's *Settings › AI agents › Let AI agents
 use Craft apps* decides instead of the checkbox, and the page adds the folders agents may open
-from and save to, *When FigCraft is closed*, and *Servers agents can reach* (none by default: each
+from and save to, *When Cami is closed*, and *Servers agents can reach* (none by default: each
 entry is a `ws://` or `wss://` address with no query or key that agents may join and publish to, as
 `--automation-allow-server` allows below).
 
-The older way still works for now: start FigCraft with `figcraft --control 7979` and register
-`figcraft-cli mcp --attach 7979` (deprecated, see the table below).
+The older way still works for now: start Cami with `cami --control 7979` and register
+`cami-cli mcp --attach 7979` (deprecated, see the table below).
 
 ### Without a window (headless)
 
 ```sh
-/path/to/target/release/figcraft-cli mcp --headless --automation-read-root /work/project --automation-write-root /work/project/out
+/path/to/target/release/cami-cli mcp --headless --automation-read-root /work/project --automation-write-root /work/project/out
 ```
 
 A generic MCP client configuration:
 
 ```json
-{"mcpServers": {"figcraft": {"command": "/path/to/target/release/figcraft-cli",
+{"mcpServers": {"figcraft": {"command": "/path/to/target/release/cami-cli",
   "args": ["mcp", "--headless", "--automation-read-root", "/work/project", "--automation-write-root", "/work/project/out"]}}}
 ```
 
 The server runs its own engine session with one untitled document, no window. Both roots are
 required and must be existing folders: every file a call reads must lie inside a read root or a
-write root, and every file it writes inside a write root; anything else is refused. FigCraft's own
+write root, and every file it writes inside a write root; anything else is refused. Cami's own
 folders, which no call names (such as the icons folder), are not confined (see
 [Confining file access](#confining-file-access)). `--headless` keeps every call in that session.
 
@@ -96,15 +96,15 @@ The server lives in `crates/mcp` (`figcraft-mcp`) and is started by the CLI:
 
 | Command | Backend |
 |---|---|
-| `figcraft-cli mcp` (both roots) | **The open app**: chosen when the server starts. If agents may use FigCraft then (Preferences › AI agents, or the ArtCraft Launcher's switch with the `AI-MCP` flag, see [Set up](#in-the-open-figcraft-window)), each call goes to the open FigCraft window while they still may, which runs it only while its agent folders lie inside the roots (otherwise the call fails and says why, with no fallback to headless); while it is closed, the saved *When FigCraft is closed* setting decides (start it by default), or `--when-closed launch\|headless\|error` instead. Otherwise the server is headless in the roots for its whole run: restart it after turning agents on. |
-| `figcraft-cli mcp --headless` | **Headless**: an in-process engine session with one untitled document. No window; renders with the CPU renderer. |
-| `figcraft-cli mcp --attach <port>` | **Attached** (deprecated, goes in a future release; it prints a line saying so): drives a running FigCraft app through its control channel (`figcraft --control <port>`). The user sees every change live. |
+| `cami-cli mcp` (both roots) | **The open app**: chosen when the server starts. If agents may use Cami then (Preferences › AI agents, or the ArtCraft Launcher's switch with the `AI-MCP` flag, see [Set up](#in-the-open-figcraft-window)), each call goes to the open Cami window while they still may, which runs it only while its agent folders lie inside the roots (otherwise the call fails and says why, with no fallback to headless); while it is closed, the saved *When Cami is closed* setting decides (start it by default), or `--when-closed launch\|headless\|error` instead. Otherwise the server is headless in the roots for its whole run: restart it after turning agents on. |
+| `cami-cli mcp --headless` | **Headless**: an in-process engine session with one untitled document. No window; renders with the CPU renderer. |
+| `cami-cli mcp --attach <port>` | **Attached** (deprecated, goes in a future release; it prints a line saying so): drives a running Cami app through its control channel (`cami --control <port>`). The user sees every change live. |
 
 `--attach` (deprecated) also takes `host:port`. The control channel only listens on 127.0.0.1, and every
 connection shows the app's per-launch token first: `--attach` reads it from the token file the app
-wrote for that port (or `FIGCRAFT_CONTROL_TOKEN`; see [control-protocol.md](control-protocol.md)). The app takes up
+wrote for that port (or `CAMI_CONTROL_TOKEN`; see [control-protocol.md](control-protocol.md)). The app takes up
 to 60 s over each request; `--timeout SECONDS` (1–600) raises that for a client that sends big
-batches: `figcraft-cli mcp --attach 7979 --timeout 300`. Headless has no such limit.
+batches: `cami-cli mcp --attach 7979 --timeout 300`. Headless has no such limit.
 
 While an attached agent works, the app shows where, as it shows a person in a live session: its
 avatar, in a colour of its own and named as its comments are signed ("Claude (agent)", see
@@ -124,7 +124,7 @@ follows one at a time: following the agent stops following a person in a live se
 or another agent starts working in the file; with no agent at work in the open file
 `agent.follow` is refused.
 
-An attached agent's copies stay inside FigCraft: `edit.copy` and `edit.cut` fill the app's own
+An attached agent's copies stay inside Cami: `edit.copy` and `edit.cut` fill the app's own
 clipboard, which the agent's `edit.paste` uses, but never the system clipboard, so nothing the
 agent does replaces what the user copied (or reads it: the agent's paste never takes what another
 app put there). The Copy as commands (`edit.copyAsText`, `edit.copyAsCss`, `edit.copyAsSvg`,
@@ -165,7 +165,7 @@ shows at once, with no save needed.
 
 ### Confining file access
 
-The roots below confine the session `figcraft-cli mcp` runs itself, with no window. On the open
+The roots below confine the session `cami-cli mcp` runs itself, with no window. On the open
 window's route the window confines each call to its agent folders (or the roots it was started
 with); every call carries the roots and the window runs it only while those folders lie inside
 them, checked with the folders the call then runs under. A server attached with `--attach` runs the commands inside
@@ -173,11 +173,11 @@ the app instead, so the app confines them — from the flags it was started with
 passed to the CLI.
 
 ```sh
-figcraft-cli mcp --headless --automation-read-root /work/project --automation-write-root /work/project/out
+cami-cli mcp --headless --automation-read-root /work/project --automation-write-root /work/project/out
 ```
 
 ```json
-{"mcpServers": {"figcraft": {"command": "/path/to/figcraft-cli",
+{"mcpServers": {"figcraft": {"command": "/path/to/cami-cli",
   "args": ["mcp", "--headless", "--automation-read-root", "/work/project", "--automation-write-root", "/work/project/out"]}}}
 ```
 
@@ -225,7 +225,7 @@ Each may be given more than once, as `--flag DIR` or `--flag=DIR`:
   refused too. A local volume's `\\?\Volume{…}\` path is let through. A link whose text is a native NT name
   (`\Device\…`, `\??\…`, `\GLOBAL??\…`) is refused as a device path, and so is a name that ends in a period or a space, in a
   path or as a link's target, since Windows trims it where it looks a name up.
-- **The network:** confined calls cannot reach a FigCraft or plugin server, except for
+- **The network:** confined calls cannot reach a Cami or plugin server, except for
   `collab.join`, `collab.publish` and `collab.share` to a server explicitly allowed with
   `--automation-allow-server` (below), and `collab.reconnect` of a session on such a server. Hosting a file (`collab.host`, `collab.share {via: "local"}`), team
   libraries on a server (`library.check` refuses, and `library.updates` / `library.list` report the
@@ -262,7 +262,7 @@ Each may be given more than once, as `--flag DIR` or `--flag=DIR`:
   For example:
 
   ```sh
-  figcraft-cli mcp --headless --automation-read-root /work/designs --automation-write-root /work/designs \
+  cami-cli mcp --headless --automation-read-root /work/designs --automation-write-root /work/designs \
     --automation-allow-server wss://figcraft.example.com/
   ```
 
@@ -270,16 +270,16 @@ Each may be given more than once, as `--flag DIR` or `--flag=DIR`:
   edit link, not a view link, when the agent must change the file.
 
   The desktop app takes the same flag, for one window an agent drives through `--control` and a
-  person also publishes from or joins live sessions in: `figcraft --control 7979
+  person also publishes from or joins live sessions in: `cami --control 7979
   --automation-read-root DIR --automation-write-root DIR --automation-allow-server
-  wss://figcraft.example.com/` lets the window, its control channel and `figcraft-cli mcp --attach`
+  wss://figcraft.example.com/` lets the window, its control channel and `cami-cli mcp --attach`
   reach that server, with the same matching rules. The app refuses to start when an allowed server
   isn't a `ws://` or `wss://` address without a query, or when it is given without a root.
 - Not confined: the app's own folders, which no tool names (preferences, Data Recovery copies,
   plugins installed from a plugin directory, the system fonts, and the icons folder: `icons.search`
   lists its icon names and `icons.insert` reads an icon's SVG from it, also in a headless session).
 - `--attach` with either flag is a usage error: the app runs the commands, so only the app can
-  confine them. Start it with the same flags, `figcraft --control 7979 --automation-read-root DIR
+  confine them. Start it with the same flags, `cami --control 7979 --automation-read-root DIR
   --automation-write-root DIR` (see [Control protocol](control-protocol.md#confining-file-access)),
   then attach as usual. The attached `screenshot` gets its PNGs from the app as data, so no
   temporary file is written anywhere.
@@ -289,31 +289,31 @@ Each may be given more than once, as `--flag DIR` or `--flag=DIR`:
 
 ### Fonts
 
-The headless server lays text out with the same fonts as the app: the fonts built into FigCraft
+The headless server lays text out with the same fonts as the app: the fonts built into Cami
 plus the installed system fonts, indexed once, the first time text is laid out (a session that
 never touches text never pays for it). So text sizes, auto layout and exports match what users see
 in the app. For renders that come out the same on every machine (CI), add `--no-system-fonts`
-(`figcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR
---no-system-fonts`) or set `FIGCRAFT_NO_SYSTEM_FONTS=1`: text then uses only the
+(`cami-cli mcp --headless --automation-read-root DIR --automation-write-root DIR
+--no-system-fonts`) or set `CAMI_NO_SYSTEM_FONTS=1`: text then uses only the
 built-in fonts. Attached, the app's own fonts apply. The browser build has no system fonts.
 
 ## Configure a client
 
-Build the CLI first (`cargo build --release -p figcraft-cli`) and use the absolute path to
-`target/release/figcraft-cli`.
+Build the CLI first (`cargo build --release -p cami-cli`) and use the absolute path to
+`target/release/cami-cli`.
 
-The Linux AppImage bundles the CLI: `FigCraft.AppImage cli <args>` runs `figcraft-cli <args>`, so
-`/path/to/FigCraft.AppImage cli mcp` works wherever `/path/to/figcraft-cli mcp` appears below.
+The Linux AppImage bundles the CLI: `Cami.AppImage cli <args>` runs `cami-cli <args>`, so
+`/path/to/Cami.AppImage cli mcp` works wherever `/path/to/cami-cli mcp` appears below.
 
 ### Claude Code
 
 ```sh
-# the open FigCraft window (turn on agents in Preferences › AI agents… first)
-claude mcp add figcraft-window -- /path/to/figcraft-cli mcp --automation-read-root AGENT_FOLDER --automation-write-root AGENT_FOLDER
+# the open Cami window (turn on agents in Preferences › AI agents… first)
+claude mcp add figcraft-window -- /path/to/cami-cli mcp --automation-read-root AGENT_FOLDER --automation-write-root AGENT_FOLDER
 # headless, confined to two folders
-claude mcp add figcraft -- /path/to/figcraft-cli mcp --headless --automation-read-root DIR --automation-write-root DIR
+claude mcp add figcraft -- /path/to/cami-cli mcp --headless --automation-read-root DIR --automation-write-root DIR
 # drive the running app (start it with: figcraft --control 7979); deprecated
-claude mcp add figcraft-app -- /path/to/figcraft-cli mcp --attach 7979
+claude mcp add figcraft-app -- /path/to/cami-cli mcp --attach 7979
 ```
 
 Or in a project's `.mcp.json`:
@@ -321,7 +321,7 @@ Or in a project's `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "figcraft": { "command": "/path/to/figcraft-cli", "args": ["mcp", "--headless", "--automation-read-root", "/work/project", "--automation-write-root", "/work/project/out"] }
+    "figcraft": { "command": "/path/to/cami-cli", "args": ["mcp", "--headless", "--automation-read-root", "/work/project", "--automation-write-root", "/work/project/out"] }
   }
 }
 ```
@@ -333,24 +333,24 @@ Or in a project's `.mcp.json`:
 ```json
 {
   "mcpServers": {
-    "figcraft": { "command": "/path/to/figcraft-cli", "args": ["mcp", "--headless", "--automation-read-root", "/work/project", "--automation-write-root", "/work/project/out"] },
-    "figcraft-app": { "command": "/path/to/figcraft-cli", "args": ["mcp", "--attach", "7979"] }
+    "figcraft": { "command": "/path/to/cami-cli", "args": ["mcp", "--headless", "--automation-read-root", "/work/project", "--automation-write-root", "/work/project/out"] },
+    "figcraft-app": { "command": "/path/to/cami-cli", "args": ["mcp", "--attach", "7979"] }
   }
 }
 ```
 
-On Windows, write the paths with doubled backslashes (`"C:\\Users\\me\\FigCraft\\figcraft-cli.exe"`)
+On Windows, write the paths with doubled backslashes (`"C:\\Users\\me\\Cami\\cami-cli.exe"`)
 or forward slashes. A configuration that passes only `["mcp"]` stops at start (Claude Desktop says
 it failed to connect, and its log for the server reads `mcp requires both --automation-read-root
-and --automation-write-root`). Add both roots: around FigCraft's agent folder for the open window
+and --automation-write-root`). Add both roots: around Cami's agent folder for the open window
 ([Set up](#in-the-open-figcraft-window)), or with `--headless` for a session without a window
-whatever FigCraft's settings say, as above.
+whatever Cami's settings say, as above.
 
 ## Conventions agents must know
 
 - Coordinates are **page units** (1 unit = 1 px at 100% zoom), x right, **y down**.
 - A layer id is its number (`12`), the `0:12` form, or the layer's link as Copy link to selection
-  (Cmd/Ctrl+L, also in the layer's right-click menu under Copy as) copies it: `figcraft://node/12`.
+  (Cmd/Ctrl+L, also in the layer's right-click menu under Copy as) copies it: `cami://node/12`.
   A user can paste that link into a prompt and it works as any tool's `id`/`ids`, and as the
   layer's resource (#2295). It names the layer in the file in front (or the `document` given).
 - `create_node` and `set_properties` take `x`/`y` **relative to the parent frame** (the page when
@@ -449,7 +449,7 @@ whatever FigCraft's settings say, as above.
   else on the selection. New layers become the selection.
 - Colours are `"#RRGGBB"` or `"#RRGGBBAA"`. Inside fills and strokes, `color` may also be a hex
   string and gradients can be written `{"type": "linearGradient", "stops": ["#7048E8", "#1098AD"]}`;
-  the engine reads them as its paint JSON, so `run_command`, `figcraft-cli run` and the control
+  the engine reads them as its paint JSON, so `run_command`, `cami-cli run` and the control
   channel take them too. Effects passed through the MCP tools may use hex `color` strings as well.
 - **Blend modes**: `blend` on a layer (`node.set`) or a paint (`fill.set` / `stroke.set`) is a
   menu label or CSS keyword (`"Normal"`, `"pass through"`, `"multiply"`, `"plusDarker"`, ...;
@@ -472,7 +472,7 @@ whatever FigCraft's settings say, as above.
   `sRGB` / `gAMA` / `cHRM` chunks, else sRGB (also for CMYK or damaged profiles); `image.place` reports
   the profile's name as `imageProfile` (`null`: none usable, taken as sRGB). PNG exports are tagged (`sRGB` chunk, or a Display P3 ICC profile plus
   `cICP`), JPG embeds the ICC profile for sRGB and for Display P3, WebP embeds it for Display P3 only (sRGB WebP is untagged), and SVG and RGB PDF export Display P3 files
-  converted to sRGB (out-of-gamut colours clip). PDF with `cmyk` converts them to sRGB the same way and then to DeviceCMYK (with `outputIntent`, tagged by FigCraft's CMYK profile of that conversion). The app's canvas shows sRGB (P3 colours outside sRGB clip on screen):
+  converted to sRGB (out-of-gamut colours clip). PDF with `cmyk` converts them to sRGB the same way and then to DeviceCMYK (with `outputIntent`, tagged by Cami's CMYK profile of that conversion). The app's canvas shows sRGB (P3 colours outside sRGB clip on screen):
   `view.proofSrgb {on?}` (View ▸ Soft-proof sRGB) stripes those pixels so `screenshot {window:
   true}` shows where they are (after the next canvas render), and the colour picker says Outside
   sRGB for such a colour.
@@ -503,7 +503,7 @@ whatever FigCraft's settings say, as above.
   `keepOriginal`; one undo step. Returns `{ids}` (the groups), which become the selection.
   `image.editInPhotoCraft {ids? (one layer), index?, path?}` (Edit in PhotoCraft) writes the
   layer's top image fill (or fill `index`) as its original file to `path` (default a new file in
-  a `FigCraft image edits` folder only this user can reach: the temporary folder, or on Linux and the BSDs the runtime folder (`XDG_RUNTIME_DIR`) or `~/.cache`, which the write root must allow) and links the file to that fill;
+  a `Cami image edits` folder only this user can reach: the temporary folder, or on Linux and the BSDs the runtime folder (`XDG_RUNTIME_DIR`) or `~/.cache`, which the write root must allow) and links the file to that fill;
   it returns `{path, image, format}`. Linking the same fill again reopens its file. The desktop app opens the file in PhotoCraft; over MCP the
   agent edits the file itself. `image.syncEdits` then puts every linked file saved since into its
   fill, one undo step, keeping the fill's mode, crop and adjustments, and returns
@@ -561,11 +561,11 @@ whatever FigCraft's settings say, as above.
   `textPosition` (`none`, `superscript`, `subscript`) is one as well, so `text.style` with
   `start`/`end` raises or lowers only those chars; it wins over the layer's `sups` / `subs`
   features, which move onto the chars the first time a position is set.
-- **Icon libraries** (desktop): `icons.libraries` lists the openly licensed icon sets FigCraft
+- **Icon libraries** (desktop): `icons.libraries` lists the openly licensed icon sets Cami
   can download (Phosphor Icons and Bootstrap Icons, both MIT), whether each is downloaded, and
   whether downloading them is allowed (`{allowed, libraries: [{id, name, licence, variants,
   installed, state?}]}`). `icons.download {library}` downloads one in the background: a pinned npm
-  archive, checked against its size and sha256, unpacked into FigCraft's icons folder. Like
+  archive, checked against its size and sha256, unpacked into Cami's icons folder. Like
   `font.download`, it works only after the user allowed it with Download in the Icons tab, which
   no command can do. Call it again or call `icons.libraries` for progress. `icons.search {query?,
   library?, variant?, limit?}` finds icons by name (`{icons: [{library, variant, name}], total}`),
@@ -670,7 +670,7 @@ a later step can use `{"$step": 0, "field": "ids/0"}` to target the first match.
 
 | Tool | What it does |
 |---|---|
-| `list_commands {filter?, brief?}` | Every command: id, label, menu, shortcut, undoable, params doc. `brief: true` leaves the params docs out (a fraction of the size, for scanning all commands) and matches `filter` against the id, label and menu only; one command's params come from `figcraft://command/{id}` (#2534). |
+| `list_commands {filter?, brief?}` | Every command: id, label, menu, shortcut, undoable, params doc. `brief: true` leaves the params docs out (a fraction of the size, for scanning all commands) and matches `filter` against the id, label and menu only; one command's params come from `cami://command/{id}` (#2534). |
 | `run_command {command, params}` | Run any command (e.g. `align.left`, `layout.add`, `component.create`, `instance.place` (drop an instance at a page point into the frame or auto layout slot under it), `component.exposeInstance` / `instance.exposed` (nested instance properties on instances), `component.makeSlot` / `instance.slotInsert` / `instance.resetSlot` (slots, below), `inspect.code` (CSS, HTML + CSS for a whole frame, React, Leptos, Vue, SwiftUI, Jetpack Compose, ArkUI or Flutter for a layer; components take their properties as parameters and instances are calls, see Developer Mode below), `inspect.properties` (layout, auto layout, typography, fills, strokes and effects with their style and variable names; `colorFormat`: hex, rgb, css, hsl or hsb), `inspect.assets` (layers under the selection with export settings, icons and images, each with its `kind`), `inspect.code` takes `unit: rem` and `rootFontSize` for CSS, HTML, React, Leptos and Vue, `style.create`, `variable.bind`, `variable.update` (rename, describe, scope), `variable.set` with `{alias}` or a colour calculation (`{alpha}`, `{mix}`), `variable.renameMode` / `variable.removeMode`, `variable.deleteCollection`, `proto.interaction.add`, `codeConnect.set` (components linked to real code, see Developer Mode below)). |
 | `batch {commands: [{command, params}], label?}` | Several commands as one undo step (`command.batch`), which keeps one copy of the document however many steps there are (an `edit.undo` step undoes the batch's edits so far together); all-or-nothing for open documents and their document state. Failed inner commands are removed from the journal; preferences, clipboard, tool state and UI requests are not rolled back. A step can use what an earlier step returned: name it with `"as": "card"` and `{"$ref": "card"}` anywhere in a later step's params becomes the `id` in its result (`{"$step": n}` does the same by zero-based position); `"field"` takes another key or a slash path such as `ids/0` (see Step references below). |
 | `create_node {type, x, y, width, height, parent, index, name, text, path, props, fields?, outline?}` | Create a frame, rectangle, ellipse, polygon, star, line, arrow, text, vector, section, component or slice; returns `{id, node}`. `warnings` reports a fontFamily that isn't installed (with where to get it) or a fontStyle that draws in another face. `fields` / `outline` shrink `node` as they do for `get_node`; a bad option is an error and creates nothing. |
@@ -687,14 +687,14 @@ a later step can use `{"$step": 0, "field": "ids/0"}` to target the first match.
 | `select {ids}` | Replace the selection (`[]` deselects). |
 | `export {ids, format, scale \| size, path?, bleed?, cropMarks?, bleedMarks?, cmyk?, contentsOnly?, includeBoundingBox?, svgOutlineText?, svgIdAttribute?, svgSimplifyStroke?, vdCompat?, colorProfile?, quality?}` | png, jpg, svg, webp, pdf, xml (an Android Vector Drawable: `svgIdAttribute` writes `android:name`, `vdCompat` is `bestEffort` (default: approximated with a warning), `exact` (left out with a warning) or `ignore` (no warnings: overlapping layer opacity dropped, even-odd fills kept as `fillType="evenOdd"`, diamond gradients left out), and the result lists `warnings` for what was changed or left out), or `fig`: the whole file as `.fig`, experimental (see Exporting `.fig` files below); `size` is `2x`, `512w` or `512h`; `quality` is the JPG quality, 1 to 100 (default 90). The image covers what the layers paint (shadows towards their offset, strokes, unclipped children, a mask group's mask; hidden layers take no room; a slice is its area with everything under it, or only the frame or group it sits in while `contentsOnly` is on); `contentsOnly: false` also draws every other layer showing in that area, `includeBoundingBox` exports the layers' own boxes; SVG: `svgOutlineText: false` keeps `<text>`, `svgIdAttribute` writes unique ids from layer names, `svgSimplifyStroke: false` writes every stroke as an outline; png, jpg and webp: `colorProfile` is `sameAsFile` (default: the document's profile), `srgb` or `displayP3`, the pixels converted (out-of-gamut colors clip) and the file tagged for it (PNG: `sRGB` chunk, or ICC and `cICP` for Display P3; JPG: ICC profile; WebP: ICC profile for Display P3, none for sRGB) (SVG, XML and RGB PDF output are always sRGB; PDF with `cmyk` is DeviceCMYK). The same options go in export settings (`export.add` / `export.update`). PDF: frames one page each (sized in points), anything else together on one page; print options: `bleed` (points or a length like `"3mm"`, `"0.125in"`), crop and bleed marks, CMYK colour and `outputIntent` (see Exports below), also taken by `file.export`, `file.exportLayers`, `file.exportFramesPdf` and stored per export setting by `export.add` / `export.update`; `run_command` `file.exportFramesPdf {page?, path?}` writes every top-level frame of a page. Without `path`, images come back as MCP image content, SVG as text, XML as text followed by `{format, bytes, warnings}`. Layers' own export settings: `run_command` with `export.add` / `export.update {index, size?, suffix?, format?}` / `export.remove` and `file.exportLayers {ids?, dir?, assets?}` (every layer once per setting, named `<layer><suffix>.<format>`, a slash in a layer name making a folder; `assets: true` exports the Inspect tab's assets instead: icons as SVG, images as PNG; `layout: "flutter" | "ios" | "android"` exports the layers as PNGs in that app project's folders instead: `2.0x/` and `3.0x/` folders, an `.imageset` with `@2x`, `@3x` and `Contents.json`, or `drawable-mdpi` … `drawable-xxxhdpi`, names in lower snake case). |
 | `screenshot {ids?, scale?, maxSize?, window?}` | PNG of the page (with background) or of layers, scaled to fit `maxSize` (default 1600). `window: true` captures the app window in front when attached, a window id (see Windows below) that window. |
-| `open_file {path, variables?, reload?}` / `save_file {path?}` | Open `.figcraft`, `.json` (FigCraft JSON or REST API file JSON with its variables, see below), `.fig` or FigJam `.jam` (best effort, see below), `.sketch` (Sketch 48 and newer, best effort), `.xd` (Adobe XD, best effort, with `warnings`), `.svg` (see Importing SVG below) or an image; save as `.figcraft`. `open_file` returns `opened` (for a file opened anew, a `summary` of `name`, `pages`, `layers` and `images`, and `warnings` or `repairs`; a file that was already open gives its `index`, with `stale: true` when the file changed on disk since that tab read or saved it; `reload: true` reads it again into the tab, refused while the tab has unsaved changes) and the document's `document` outline. `save_file` refuses to write over the open file when it changed on disk since the tab read or saved it (another session or app wrote to it), with or without `path`: a `path` naming the open file, or another spelling of it, gets the same check as a save without one. Through `run_command`, `file.revert` loads those changes (dropping the tab's unsaved edits) and `file.save {overwrite: true}` replaces them. |
+| `open_file {path, variables?, reload?}` / `save_file {path?}` | Open `.figcraft`, `.json` (Cami JSON or REST API file JSON with its variables, see below), `.fig` or FigJam `.jam` (best effort, see below), `.sketch` (Sketch 48 and newer, best effort), `.xd` (Adobe XD, best effort, with `warnings`), `.svg` (see Importing SVG below) or an image; save as `.figcraft`. `open_file` returns `opened` (for a file opened anew, a `summary` of `name`, `pages`, `layers` and `images`, and `warnings` or `repairs`; a file that was already open gives its `index`, with `stale: true` when the file changed on disk since that tab read or saved it; `reload: true` reads it again into the tab, refused while the tab has unsaved changes) and the document's `document` outline. `save_file` refuses to write over the open file when it changed on disk since the tab read or saved it (another session or app wrote to it), with or without `path`: a `path` naming the open file, or another spelling of it, gets the same check as a save without one. Through `run_command`, `file.revert` loads those changes (dropping the tab's unsaved edits) and `file.save {overwrite: true}` replaces them. |
 | `undo` / `redo` | Step through history. |
 | `pointer {kind, x, y, to?, steps?, tool?, shift, alt, cmd, space, pressure?, pressureTo?}` | Mouse gestures in page coordinates with the current tool: `click`, `double`, `drag`, `down`, `move`, `up`, `hover`. A dragged layer drops into the frame or auto layout slot under the pointer, except one inside a group, a boolean group or an instance (outside its slots), which only moves; with `space` (Space held) a dragged layer keeps its parent and only moves. `pressure` (0–1) is pen pressure; a drag goes from `pressure` to `pressureTo` (see Brushes and pen pressure). |
 | `key {key, shift, alt, cmd}` | A shortcut or key as if typed on the canvas (every default shortcut, tool keys, Escape, Delete, arrows, number keys for opacity, arrows that pan the view when nothing is selected; while editing text, the text shortcuts and then text editing keys). Keys are names like `A`, `0`, `Enter`, `ArrowLeft`, `=`, `/`, or egui's (`Plus`, `Questionmark`); `cmd` is Cmd on macOS and Ctrl elsewhere. |
 | `type_text {text, id?}` | Type into the text being edited, or replace the contents of text layer `id`. |
 | `inspect_ui {}` | Tool, view and status (and panels, timings and the app's `windows` when attached). |
 | `wait_for_changes {after?, timeoutMs?, topics?, limit?}` | Wait for new comment events in the attached app; returns pending events at once, else waits up to `timeoutMs` (default 20 s, max 25 s). Pass the returned `cursor` back to keep watching. Headless returns immediately. |
-| `agent_folders {}` | Where FigCraft opens and saves files for agents: `{read_folder, write_folder, confined, roots}`, the folders this session's file access is confined to (the window's answer while it is open, otherwise the headless session's); `null` for a direction it may not use, `confined: false` (and `roots: null`) for a window attached with `--attach` that has no roots. `roots` is `{read, write, allowedServers}`: every folder that may be read and written, as confinement applies them now. |
+| `agent_folders {}` | Where Cami opens and saves files for agents: `{read_folder, write_folder, confined, roots}`, the folders this session's file access is confined to (the window's answer while it is open, otherwise the headless session's); `null` for a direction it may not use, `confined: false` (and `roots: null`) for a window attached with `--attach` that has no roots. `roots` is `{read, write, allowedServers}`: every folder that may be read and written, as confinement applies them now. |
 
 ### Design context
 
@@ -758,7 +758,7 @@ under `fonts`. Their licences are for the project to check.
 `compare_design` (the command `inspect.compare {id?, path | data}`) checks a built page against the
 frame it was built from (a frame, a component or an instance; any other layer, given or selected, is
 refused, since its result would look like a real answer), one at a time, on this computer, with a
-capture the agent's own browser tools made. FigCraft doesn't drive a browser, and no image leaves the
+capture the agent's own browser tools made. Cami doesn't drive a browser, and no image leaves the
 computer through it.
 
 1. Read the frame's size from `design_context` (or `get_node`): its width and height are the
@@ -1451,7 +1451,7 @@ names; modes chosen on layers inside the screen still win); `{type: "conditional
 and `{type: "videoTime", secs}` fire on a layer with a video fill as its video comes round (each
 time round when it loops). `proto.videoPlayback {ids?, autoplay?, loop?, mute?}` sets a video
 fill's playback (all on by default) and answers `{autoplay, loop, mute, sound: false, note}`:
-FigCraft plays videos without sound, so mute is state only. The presenter's `ui.inspect` lists the
+Cami plays videos without sound, so mute is state only. The presenter's `ui.inspect` lists the
 videos on screen under `videos` (`time`, `playing`, `muted`). Expressions are `{value: {type: number|string|boolean|color|alias, value}}` (`alias` reads
 a variable) or `{op: {op, args}}` with `add` (text joins when a string is involved), `subtract`,
 `multiply`, `divide`, `equals`, `notEqual`, `less`, `lessOrEqual`, `greater`, `greaterOrEqual`,
@@ -1500,7 +1500,7 @@ past the frame's own edges scrolls only as its `overflow` allows (else it's clip
 layers stay on screen (pinned to the edges their constraints name). With `responsive: true` (saved
 in the file) the presented frame is instead resized to the device's screen, or without a device to
 the presenter's window at 100%, and its constraints and auto layout respond as when it is resized
-in the editor (an axis it hugs keeps hugging its content); the file's frames don't change. `proto.present {start?, link?, window?}` plays the prototype full-window (`link`: a prototype link, `figcraft://present/<frame id>`, as `proto.link {start?}` gives it and Cmd/Ctrl+L in the presenter, or over the preview pane or in its own window, copies it for the frame on screen; `window: true`, or Options ▸ Open in new window in a presentation tab, plays it in an OS window of its own beside the editor, which stays usable: the window keeps the presenter's bar, navigation, device and input, follows edits to its file and `proto.presentOptions`, saves a device or size picked in it to its own file whichever file is in front, and comments on its own file with a thread and draft of its own, apart from the editor's; controller buttons go to whichever window has the focus; closing it, Close, Escape or closing its file ends the presentation; `ui.inspect` reports its player as `presentWindow`; the browser build, and the desktop app while a screen reader runs, present in a tab instead and say so) and `proto.preview
+in the editor (an axis it hugs keeps hugging its content); the file's frames don't change. `proto.present {start?, link?, window?}` plays the prototype full-window (`link`: a prototype link, `cami://present/<frame id>`, as `proto.link {start?}` gives it and Cmd/Ctrl+L in the presenter, or over the preview pane or in its own window, copies it for the frame on screen; `window: true`, or Options ▸ Open in new window in a presentation tab, plays it in an OS window of its own beside the editor, which stays usable: the window keeps the presenter's bar, navigation, device and input, follows edits to its file and `proto.presentOptions`, saves a device or size picked in it to its own file whichever file is in front, and comments on its own file with a thread and draft of its own, apart from the editor's; controller buttons go to whichever window has the focus; closing it, Close, Escape or closing its file ends the presentation; `ui.inspect` reports its player as `presentWindow`; the browser build, and the desktop app while a screen reader runs, present in a tab instead and say so) and `proto.preview
 {start?, window?}` in a resizable pane over the canvas that follows edits live (`window: true`, or
 the pane's pop-out button, shows it in an OS window of its own that can go on another screen;
 closing that window puts it back over the canvas; the browser build keeps it in the page); `proto.closePreview` closes
@@ -1606,7 +1606,7 @@ most when it can't be reached).
   kept there as a new file first and the result has its `file`, `edit` and `view` links. A view
   link is refused. The document itself doesn't change (nothing to undo).
 - `library.add {path: <share link>}` enables it (a view link is enough; the file's team-list link,
-  `figcraft://join?…&file=…&team=1`, works too: the server is asked for the file's link each time,
+  `cami://join?…&file=…&team=1`, works too: the server is asked for the file's link each time,
   so the document keeps no token, #2434); then `library.place`,
   `library.applyStyle`, `library.bindVariable`… work as for library files. `library.list` and
   `library.updates` ask the server for a newer version first (`"server": true` in the listing);
@@ -1641,7 +1641,7 @@ most when it can't be reached).
   skipped: [{id, name, error}] (libraries that couldn't be read)}`; `unlinked` counts the frames
   still waiting once the libraries it ran on are done, so with one library named it includes frames
   another enabled library has. Refused while no library is enabled. A build pipeline does it in one step:
-  `figcraft-cli run relink.json --in screen.json --out screen.figcraft`, the script holding a
+  `cami-cli run relink.json --in screen.json --out screen.figcraft`, the script holding a
   `library.add {path}` step and a `library.relink` step.
 
 ### Overrides and variants
@@ -1848,7 +1848,7 @@ import uses: the layer tree, geometry, paints with image bytes, strokes, effects
 runs, vector networks, auto layout, constraints, components, sets, instances with their overrides
 and property values, variable collections with their modes, variables and bindings, shared styles
 with their layer links, and prototype interactions. `warnings` lists what was left out (comments,
-Developer Mode data, some bindings and settings and the like). Round trips through FigCraft's own
+Developer Mode data, some bindings and settings and the like). Round trips through Cami's own
 importer are tested, and the example documents and small test files were opened in other software
 (`docs/file-format-parity.md` says what was checked); other apps may not open every file. Without
 `path` the file comes back as base64 `data`. Check one by opening it again:
@@ -1889,7 +1889,7 @@ per-side stroke weights, visibility, text, font properties, single solid fills a
 link to them, so switching a mode with `variable.setMode` restyles the layers (`mode: null` sets a
 frame back to Auto, inheriting its parent's mode).
 
-The same JSON carries variables between FigCraft files: `variable.export {collections?, format?,
+The same JSON carries variables between Cami files: `variable.export {collections?, format?,
 path?}` writes this file's collections (default: all but library copies) as a local variables
 response (`format: "json"`, the default; colour calculations as the colour they show in each mode,
 other collections in their default modes) or as CSS custom properties (`format: "css"`: the default
@@ -1916,7 +1916,7 @@ parts of its name, colours as `colorSpace`/`components` objects, numbers as px d
 numbers, aliases as `{group.token}`; strings, booleans, every mode's value and scopes under
 `$extensions.ai.storyteller.figcraft`; `mode` names the mode written as `$value`, else the default;
 `warnings` lists what was left out), and
-returns `{text}` (or writes `path` and returns `{path}`). The JSON format also carries a top-level `textStyles` array beside `meta`, a FigCraft extension (the REST `styles` metadata has no values): each entry is what `style.list {type: "text"}` returns (`name`, `style`, `paragraph`, and `bound` holding the ids `meta.variables` is keyed by, which it holds only for the variables of the exported local collections, so a file's own export with `collections` left out of it names variables its `meta` lacks, and an import keeps such a binding on the style it replaces; an entry's `style` keys are snake_case and its `bound` keys camelCase, `bound.fontSize` binding `style.font_size`); CSS, Tailwind and Dart are variables only. `variable.import {variables}` (an object,
+returns `{text}` (or writes `path` and returns `{path}`). The JSON format also carries a top-level `textStyles` array beside `meta`, a Cami extension (the REST `styles` metadata has no values): each entry is what `style.list {type: "text"}` returns (`name`, `style`, `paragraph`, and `bound` holding the ids `meta.variables` is keyed by, which it holds only for the variables of the exported local collections, so a file's own export with `collections` left out of it names variables its `meta` lacks, and an import keeps such a binding on the style it replaces; an entry's `style` keys are snake_case and its `bound` keys camelCase, `bound.fontSize` binding `style.font_size`); CSS, Tailwind and Dart are variables only. `variable.import {variables}` (an object,
 JSON text or a path to a regular file of at most 256 MiB;
 `variableCollections` and `variables` under `meta` or at the top level) reads
 one back: a collection joins this file's collection of the same name
@@ -1995,7 +1995,7 @@ those `mentions` report it, combined with the other filters: `{"mentions": "Clau
 "unread"}` is the unread threads that tag Claude. `@Ada Lovelace` mentions "Ada Lovelace", not
 "Ada", when the file knows Ada Lovelace; a name nobody in the file has can still be several words
 (`"Zoe Smith"` finds `@Zoe Smith`). Links are
-`figcraft://comment/<id>`: `comment.link {id}` returns one, `comment.open {id | link, view?}` goes
+`cami://comment/<id>`: `comment.link {id}` returns one, `comment.open {id | link, view?}` goes
 to its page, zooms to its frame (`fit`, the default, takes an area comment's whole region in too;
 `center` keeps the zoom, centring an area comment's region and zooming out only when it doesn't
 fit; `keep` doesn't move)
@@ -2004,7 +2004,7 @@ next or previous thread of a list the same way. Both return the thread as `comme
 with each message's `mentions`. `comment.zoom {ids}` zooms in on a group of pins (their pins only, not an area comment's region). Comment ids made in
 a live session are large numbers (their creator's id space): pass them back as given.
 
-An agent can read every open thread as one resource (`figcraft://comments`) or call
+An agent can read every open thread as one resource (`cami://comments`) or call
 `comment.list`; `comment.prompt {ids?, page? (default "all"), filter? (default open), sort?,
 query?, includeResolved?}` returns `{count, truncated, text, comments}`, where `text` is a Markdown
 task brief with the document, each thread's page, frame, anchor, point, messages, replies and link,
@@ -2138,10 +2138,10 @@ change where the next edit lands. `run_command`, `batch`, `create_node`, `set_pr
 `inspect_document`, `get_node`, `select`, `export`, `screenshot`, `save_file`, `undo` and `redo`
 take an optional `document`: the file's `id` (in `run_command {command: "doc.list"}`, and the `id`
 of the `document` outline `open_file` and `inspect_document` return), the file's link
-(`figcraft://file/12`) or the path of an open file.
+(`cami://file/12`) or the path of an open file.
 A user can hand an agent a file open in the app: Copy file ID in its tab's right-click menu
 (Shift+F10 or the Menu key on a focused tab), or in File and the Actions palette for the file in
-front, copies its link, `figcraft://file/12`. Passed as
+front, copies its link, `cami://file/12`. Passed as
 `document`, the link names that file only, never a path, so a file saved under a name like `12`
 can't be taken for it. It lasts while the file stays open in that run of the app.
 The call acts on that file and ordinary reads and edits keep the tab in front. Explicit file/tab
@@ -2172,7 +2172,7 @@ only: a host stops hosting it, a guest leaves it.
 - `collab.share {via?, access?, server?, name?, port?, bind?}` shares the active document with a
   **join code**, the short way to do what `collab.publish` and `collab.host` do. `via: "online"`
   (the default) publishes it to the server in Preferences (`pref.publishServer {url?}`: the
-  FigCraft server unless changed; `{url: ""}` turns online sharing off, `{}` goes back to the
+  Cami server unless changed; `{url: ""}` turns online sharing off, `{}` goes back to the
   built-in one; `server` names another for this call, with `?key=…` when it needs its key) and
   returns `status: "connecting"`; once `collab.peers` says `"live"`, `code` is the code to give
   others (`K7M-2QX-9TD`) and `share` is `{via, access, shared, editCode, viewCode, commentCode, editLink,
@@ -2198,9 +2198,9 @@ only: a host stops hosting it, a guest leaves it.
   machine, the default), `"lan"` (the local network) or an interface address; the port is 47900,
   or any free one when it's taken, as it is for a second hosted document (`port` picks one, 0
   any). Returns the session as
-  `collab.peers` does, with `link` (`figcraft://join?host=…&file=…&token=…`) and `url`
+  `collab.peers` does, with `link` (`cami://join?host=…&file=…&token=…`) and `url`
   (`ws://…/?file=…&token=…`); bound to any address but this machine's, the session serves TLS
-  with its own certificate and they pin it (`figcraft://join?server=wss://…&cert=…&file=…&token=…`,
+  with its own certificate and they pin it (`cami://join?server=wss://…&cert=…&file=…&token=…`,
   `wss://…/?cert=…&file=…&token=…`; see `docs/collab-protocol.md`): both carry the session's secret, so share them only with people you
   invite. `collab.stop {}` ends the active document's session.
 - `collab.join {code}` or `collab.join {link}` (a join code of either kind: spaces, dashes and
@@ -2217,7 +2217,7 @@ only: a host stops hosting it, a guest leaves it.
   code has expired or its sharing was stopped", "Couldn't reach the server (…)", too many wrong
   codes from your address, a wrong token, a full
   session, a revoked link, an unreachable host, a `wss://` server whose certificate isn't trusted:
-  see `FIGCRAFT_CA_FILE` in [`server.md`](server.md#behind-a-reverse-proxy-tls)). `collab.leave {}`
+  see `CAMI_CA_FILE` in [`server.md`](server.md#behind-a-reverse-proxy-tls)). `collab.leave {}`
   leaves the active document's session (or ends a join started from it that is still on its way
   or failed), and `collab.leave {session}` the session with that id (from `sessions`), whichever
   document is active; the synced document stays open as your copy. `collab.reconnect {}` acts on
@@ -2355,9 +2355,9 @@ only: a host stops hosting it, a guest leaves it.
   session's message. While the connection is reconnecting, editing goes on; the edits go out when
   it is back (the same client, catching up with what it missed).
 - `collab.registerLinks {on?}` → `{on, registered}` makes the desktop app the opener of
-  `figcraft://` invite links, or stops (no `on`: switch). Only where the app registers them itself
+  `cami://` invite links, or stops (no `on`: switch). Only where the app registers them itself
   (Windows, per user); elsewhere it reports the command unavailable. It also sets the
-  Preferences checkbox. Starting the app with an invite link (`figcraft "figcraft://join?…"`)
+  Preferences checkbox. Starting the app with an invite link (`cami "cami://join?…"`)
   joins that session.
 
 ### Plugins
@@ -2488,7 +2488,7 @@ ask for other permissions); `plugin.directory.publish {path | plugin, server}` a
   border behind; one `// warning:` comment above the root counts such frames. Text is a `TextBlock` (`FontFamily`, `FontSize`,
   `FontWeight`, `FontStyle`, `Foreground`, `LineHeight`, `CharacterSpacing` in thousandths of an em, `TextAlignment`, `TextWrapping`,
   `TextTrimming`, `MaxLines`, `TextDecorations`; case is applied at run time; style runs are `Inlines` of `Run`s); an explicit line height
-  moves it down by the half-leading `(L - (ascent + descent) / upem * size) / 2` of the face FigCraft draws with (a top padding and a
+  moves it down by the half-leading `(L - (ascent + descent) / upem * size) / 2` of the face Cami draws with (a top padding and a
   negative bottom margin in a panel, the offset in a `Canvas`), so the code depends on the fonts installed where `inspect.code` runs;
   with the family missing it is a note; a line height below the font's natural height keeps `LineHeight` and adds `LineStackingStrategy.BlockLineHeight`, with no shift. Vectors, booleans and shapes are a
   `Microsoft.UI.Xaml.Shapes.Path` with `Data("F1 M …")` (`F1` non-zero, `F0` even-odd; at most 5,000 elements), one solid `Fill` and one
@@ -2729,7 +2729,7 @@ through the outlines of its layers.
   gradient stops, images and rasterised effects) from sRGB with `K = 1 − max(R, G, B)`,
   `C = (1 − R − K) / (1 − K)` (M and Y alike), deterministic: the file is DeviceCMYK.
   `outputIntent: true` (turns `cmyk` on; with `cmyk: false` it is refused) also names an ICC
-  profile FigCraft generates from that conversion as the file's output intent (`GTS_PDFX`,
+  profile Cami generates from that conversion as the file's output intent (`GTS_PDFX`,
   condition `Custom`), so viewers and print software know which colours the CMYK stands for; the
   profile describes the arithmetic, not a press. Soft masks stay RGB (they aren't printed) and transparency groups blend in
   RGB, as the PDF writer declares them.
@@ -2950,11 +2950,11 @@ A name a tool or command doesn't take (`run_command {args}` for `params`, a step
 
 | URI | Content |
 |---|---|
-| `figcraft://document` | The active document (like `inspect_document` at depth 8). |
-| `figcraft://commands` | The command catalog. |
-| `figcraft://comments` | Every open comment thread on every page, as JSON. |
-| `figcraft://node/{id}` (template) | One layer with children to depth 2; the link Copy link to selection copies. |
-| `figcraft://command/{id}` (template) | One command's docs, e.g. `figcraft://command/layout.add`. |
+| `cami://document` | The active document (like `inspect_document` at depth 8). |
+| `cami://commands` | The command catalog. |
+| `cami://comments` | Every open comment thread on every page, as JSON. |
+| `cami://node/{id}` (template) | One layer with children to depth 2; the link Copy link to selection copies. |
+| `cami://command/{id}` (template) | One command's docs, e.g. `cami://command/layout.add`. |
 
 ## Prompts
 

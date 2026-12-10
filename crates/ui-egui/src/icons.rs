@@ -1,4 +1,4 @@
-//! FigCraft's icon set, drawn in code from simple primitives on a 16×16 grid. The original artwork
+//! Cami's icon set, drawn in code from simple primitives on a 16×16 grid. The original artwork
 //! (MIT OR Apache-2.0) also supplies the specialist and fallback marks of the packaged edition.
 //!
 //! The grid is pixel-exact at 16 px: 1-unit strokes sit on half coordinates (pixel centres) and

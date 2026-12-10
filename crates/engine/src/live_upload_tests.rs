@@ -60,7 +60,7 @@ fn an_edit_waits_for_the_server_and_a_dropped_connection_keeps_it_waiting() {
     doc.repair();
     let (mut server, _, welcome) = serve(&doc);
     let Event::Sync(figcraft_collab::message::ServerMsg::Welcome { client_id: me, .. }) = welcome.clone() else { panic!("no welcome") };
-    s.execute("collab.join", &json!({"link": "figcraft://join?host=a:1&file=f&token=t"})).unwrap();
+    s.execute("collab.join", &json!({"link": "cami://join?host=a:1&file=f&token=t"})).unwrap();
     push(&script, vec![Event::Welcome { info: info(Role::Guest, me), peers: vec![] }, welcome]);
     s.live_poll();
     assert_eq!(stage(&s), "saved", "joined with nothing of yours on its way");

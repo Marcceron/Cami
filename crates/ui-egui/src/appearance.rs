@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 pub(crate) struct Assets {
     pub version: Option<String>,
     pub icon: Option<Vec<u8>>,
+    pub inside: Option<Vec<u8>>,
     pub regular: Option<Vec<u8>>,
     pub semibold: Option<Vec<u8>>,
     pub phosphor: Option<Vec<u8>>,
@@ -24,8 +25,12 @@ fn load() -> Assets {
         let folder = contents.join("Resources/Appearance");
         let read = |name| std::fs::read(folder.join(name)).ok();
         return Assets {
-            version: read("CamaleonVersion.txt").and_then(|v| String::from_utf8(v).ok()).map(|v| v.trim().to_owned()),
-            icon: read("Chameleon.png"),
+            version: std::fs::read(contents.join("Resources/CamiVersion.txt"))
+                .ok()
+                .and_then(|v| String::from_utf8(v).ok())
+                .map(|v| v.trim().to_owned()),
+            icon: read("App.png"),
+            inside: read("Inside.png"),
             regular: read("InterTight-Regular.ttf"),
             semibold: read("InterTight-Semibold.ttf"),
             phosphor: read("Phosphor-Light.ttf"),
@@ -40,6 +45,6 @@ pub fn app_icon() -> Option<&'static [u8]> {
 }
 
 /// The independent edition's version, supplied by its package rather than upstream's Cargo version.
-pub fn camaleon_version() -> Option<&'static str> {
+pub fn cami_version() -> Option<&'static str> {
     assets().version.as_deref()
 }

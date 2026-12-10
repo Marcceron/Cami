@@ -712,7 +712,7 @@ upgrades the binary and restarts the server only when something changed.
    ```sh
    git archive --format=tar.gz -o figcraft-src.tar.gz HEAD          # on your machine
    scp figcraft-src.tar.gz root@figcraft.example.com:
-   ssh root@figcraft.example.com 'mkdir -p figcraft && tar -xzf figcraft-src.tar.gz -C figcraft &&
+   ssh root@figcraft.example.com 'mkdir -p cami && tar -xzf figcraft-src.tar.gz -C figcraft &&
      figcraft/packaging/server/install.sh --host figcraft.example.com --email abuse@example.com'
    ```
 

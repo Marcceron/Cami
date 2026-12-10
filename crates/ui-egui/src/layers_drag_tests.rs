@@ -49,7 +49,7 @@ impl Ui {
         self.app.clock.set_test_now(Some(self.time));
         let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), time: Some(self.time), ..raw };
         let app = &mut self.app;
-        // As the shells do: the runtime gets FigCraft's frame input before the frame.
+        // As the shells do: the runtime gets Cami's frame input before the frame.
         app.before_input(&self.ctx);
         let mut out = self.ctx.run_ui(input, |ui| app.ui(ui));
         out.textures_delta.clear();

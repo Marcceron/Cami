@@ -282,7 +282,7 @@ fn a_simulated_click_cannot_tick_the_consent() {
     let ctx = crate::framework::headless_context();
     let mut app = FigApp::new(Session::new(), Box::new(NoServices));
     let switch = craft_automation::agents::AgentSwitch::fixed(false, false);
-    app.agents = Some(crate::agents::Agents::new(None, "FigCraft test".into(), switch, Box::new(|_, _| None)));
+    app.agents = Some(crate::agents::Agents::new(None, "Cami test".into(), switch, Box::new(|_, _| None)));
     app.ui.preferences = true;
     app.ui.agent_settings = true;
     ctx.enable_accesskit();

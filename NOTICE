@@ -74,7 +74,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Linux pen detection and XWayland choice
 ---------------------------------------
-apps/figcraft/src/xwayland_pen.rs is adapted from TextureCraft's
+apps/cami/src/xwayland_pen.rs is adapted from TextureCraft's
 apps/texturecraft/src/xwayland_pen.rs (https://github.com/storytold/texturecraft), itself adapted
 from PhotoCraft's apps/photocraft/src/tablet.rs and apps/photocraft/src/linux_libs.rs
 (https://github.com/storytold/photocraft), copyright (c) 2026 ArtCraft Team and the PhotoCraft and

@@ -34,7 +34,7 @@ pub mod agent;
 
 /// In the browser: what joining needs (a page can't host, and https pages can't reach `ws://`).
 const BROWSER_NOTE: &str = tr_noop(
-    "In the browser you can join sessions the desktop app hosts and files on a FigCraft server. A page opened over https reaches other computers only through wss:// links (a server behind TLS).",
+    "In the browser you can join sessions the desktop app hosts and files on a Cami server. A page opened over https reaches other computers only through wss:// links (a server behind TLS).",
 );
 
 /// How undo works in a session (per person).
@@ -195,7 +195,7 @@ pub fn avatar(painter: &egui::Painter, center: Pos2, r: f32, name: &str, fill: C
     painter.text(center, Align2::CENTER_CENTER, initials(name), semibold(r * 0.8), text_on(fill));
 }
 
-/// FigCraft's remote pointer: a notched dart pointing up-left from `tip`, filled with the
+/// Cami's remote pointer: a notched dart pointing up-left from `tip`, filled with the
 /// person's colour and edged in white so it shows on any canvas.
 pub fn pointer(painter: &egui::Painter, tip: Pos2, fill: Color32) {
     let at = |x: f32, y: f32| tip + vec2(x, y);
@@ -1203,7 +1203,7 @@ fn share_ui(app: &mut FigApp, ui: &mut Ui, t: &Tokens, share: &Share) {
                     app.clipboard_set_text(&code);
                     app.toast(tr("Join code copied"));
                 }
-                if widgets::button(ui, tr("Copy link"), false, true).on_hover_text(tr("An invite link that opens FigCraft and joins")).clicked() {
+                if widgets::button(ui, tr("Copy link"), false, true).on_hover_text(tr("An invite link that opens Cami and joins")).clicked() {
                     app.clipboard_set_text(&link);
                     app.toast(tr("Invite link copied"));
                 }
@@ -1385,10 +1385,10 @@ pub fn open_join(app: &mut FigApp, link: &str) {
     app.ui.live.focus_join = true;
 }
 
-/// An invite link the app was opened with (`figcraft figcraft://join?…`): the Join dialog opens
+/// An invite link the app was opened with (`figcraft cami://join?…`): the Join dialog opens
 /// with the link filled in, so joining is the person's own choice.
 ///
-/// The system hands the app any `figcraft://` link that is followed, which may be a page, a
+/// The system hands the app any `cami://` link that is followed, which may be a page, a
 /// message or a document rather than something the person meant to act on, so the link is shown
 /// and confirmed rather than acted on.
 pub fn open_invite(app: &mut FigApp, link: &str) {
@@ -1505,7 +1505,7 @@ pub fn publish_dialog(app: &mut FigApp, ctx: &egui::Context) {
         ui.set_width(380.0);
         widgets::label(
             ui,
-            tr("Uploads this file to a FigCraft server and keeps this tab in sync with it. You get a link to edit and a link to view."),
+            tr("Uploads this file to a Cami server and keeps this tab in sync with it. You get a link to edit and a link to view."),
             t.text,
         );
         widgets::label(ui, tr("Server address"), t.text_secondary);

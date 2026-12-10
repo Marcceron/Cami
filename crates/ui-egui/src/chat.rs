@@ -1885,7 +1885,7 @@ impl Chat {
             *action = action.take().or(Some(Action::RefreshCli));
         }
         section(ui, t, tr("Use a subscription"));
-        caption(ui, t, tr("Sign in once in the program itself; FigCraft uses that sign-in and never sees it."));
+        caption(ui, t, tr("Sign in once in the program itself; Cami uses that sign-in and never sees it."));
         for s in SUBSCRIPTIONS {
             let status = self.cli_status(s.kind).cloned();
             let connected = self.agents.providers.iter().position(|p| p.kind == s.kind);
@@ -1925,7 +1925,7 @@ impl Chat {
         }
         ui.add_space(8.0);
         section(ui, t, tr("Use an API key"));
-        caption(ui, t, tr("Paste a key and FigCraft picks a model for you. Keys stay in this app's settings, readable only by you."));
+        caption(ui, t, tr("Paste a key and Cami picks a model for you. Keys stay in this app's settings, readable only by you."));
         for (i, preset) in PRESETS.iter().enumerate() {
             if !full && !preset.needs_key() {
                 continue;

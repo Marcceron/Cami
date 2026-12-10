@@ -82,10 +82,10 @@ fn xd_import_appends_its_page_and_damaged_files_fail_cleanly() {
     assert!(s.execute("file.open", &json!({"data": data, "name": "broken.xd"})).is_err());
 }
 
-/// Opens every `.xd` file in `FIGCRAFT_XD_SAMPLES` (a local folder; skipped when unset).
+/// Opens every `.xd` file in `CAMI_XD_SAMPLES` (a local folder; skipped when unset).
 #[test]
 fn local_xd_samples_open() {
-    let Ok(dir) = std::env::var("FIGCRAFT_XD_SAMPLES") else { return };
+    let Ok(dir) = std::env::var("CAMI_XD_SAMPLES") else { return };
     let files: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "xd")).collect();
     assert!(!files.is_empty(), "no .xd files in {dir}");
     for path in files {

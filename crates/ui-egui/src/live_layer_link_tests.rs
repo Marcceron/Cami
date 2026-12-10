@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::live_tests::{Harness, text_center};
 
-const LINK: &str = "figcraft://join?host=127.0.0.1:47900&file=f&token=t";
+const LINK: &str = "cami://join?host=127.0.0.1:47900&file=f&token=t";
 
 /// A tall layer far off on a second page (its height decides the zoom, so the toolbar matters); the
 /// file opens back on the first.

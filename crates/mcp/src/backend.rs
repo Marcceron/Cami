@@ -1,5 +1,5 @@
 //! Where MCP tool calls end up: a control-channel method call, answered either by an in-process
-//! engine session ([`crate::Headless`]) or by a running FigCraft app ([`Attached`]).
+//! engine session ([`crate::Headless`]) or by a running Cami app ([`Attached`]).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -8,7 +8,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-/// Something that answers the FigCraft control-channel methods (`engine.execute`,
+/// Something that answers the Cami control-channel methods (`engine.execute`,
 /// `engine.commands`, `document.inspect`, `node.get`, `ui.pointer`, `ui.key`, `ui.type`,
 /// `ui.render`, `ui.screenshot`, `ui.inspect`). See `docs/control-protocol.md`.
 pub trait Backend {
@@ -87,7 +87,7 @@ pub fn decode_data(v: &Value) -> Result<Vec<u8>, String> {
 /// 256 MiB as base64 (192 MiB PNGs); anything longer is refused without reading the rest.
 const MAX_REPLY: usize = 512 * 1024 * 1024;
 
-/// A running FigCraft app, reached through a loopback control port: the one `figcraft --control
+/// A running Cami app, reached through a loopback control port: the one `figcraft --control
 /// PORT` opened, where each request carries the app's control token ([`Attached::with_token`],
 /// checked on a connection's first request), or the agents channel of the open window
 /// ([`Attached::signed_in`]), where each connection signs in with the challenge handshake first.
@@ -103,7 +103,7 @@ pub struct Attached {
     token: Option<String>,
     /// The agents channel's token: each new connection proves it holds it without sending it.
     challenge: Option<String>,
-    /// The roots `figcraft-cli mcp` was given ([`Attached::within`]), sent with every request.
+    /// The roots `cami-cli mcp` was given ([`Attached::within`]), sent with every request.
     within: Option<Value>,
 }
 
@@ -198,7 +198,7 @@ impl Attached {
         let (server_nonce, server_proof) = (result["serverNonce"].as_str().unwrap_or(""), result["serverProof"].as_str().unwrap_or(""));
         if challenge["ok"] != json!(true) || !proof_matches(token, ProofRole::Server, &nonce, server_nonce, server_proof) {
             return Err(refused(format!(
-                "what listens at {} could not prove it is the FigCraft window that wrote the token file; nothing was sent",
+                "what listens at {} could not prove it is the Cami window that wrote the token file; nothing was sent",
                 self.addr
             )));
         }
@@ -206,7 +206,7 @@ impl Attached {
         let signed = ask(self, AUTH_METHOD, json!({"proof": proof}))?;
         if signed["ok"] != json!(true) {
             let why = signed["error"].as_str().unwrap_or("no reason given");
-            return Err(refused(format!("the FigCraft window at {} refused the sign-in: {why}", self.addr)));
+            return Err(refused(format!("the Cami window at {} refused the sign-in: {why}", self.addr)));
         }
         Ok(())
     }
@@ -269,20 +269,20 @@ impl Backend for Attached {
         let limit = craft_automation::security::MAX_REQUEST_BYTES;
         if self.challenge.is_some() && line.len() >= limit {
             return Err(format!(
-                "the request is {} bytes, more than the {} the open FigCraft window takes from agents (request was not sent): send less at a time, or put large images in a file in the agent folder and open it",
+                "the request is {} bytes, more than the {} the open Cami window takes from agents (request was not sent): send less at a time, or put large images in a file in the agent folder and open it",
                 line.len(),
                 limit
             ));
         }
         if self.conn.is_none() || self.stale() {
             let how = if self.challenge.is_some() { "" } else { "; start it with `figcraft --control PORT`" };
-            self.reconnect().map_err(|e| format!("FigCraft app at {} is not reachable: {e} (request was not sent{how})", self.addr))?;
+            self.reconnect().map_err(|e| format!("Cami app at {} is not reachable: {e} (request was not sent{how})", self.addr))?;
         }
         // A lost reply does not mean the app failed to apply the request.
         let reply = self.roundtrip(&line).map_err(|e| {
             self.conn = None;
             format!(
-                "FigCraft control call `{method}` at {} failed: {e}; the operation may have completed. Inspect the document before retrying.",
+                "Cami control call `{method}` at {} failed: {e}; the operation may have completed. Inspect the document before retrying.",
                 self.addr
             )
         })?;
@@ -300,9 +300,9 @@ impl Backend for Attached {
 
     fn describe(&self) -> String {
         if self.challenge.is_some() {
-            return format!("the open FigCraft window at {}", self.addr);
+            return format!("the open Cami window at {}", self.addr);
         }
-        format!("attached to the FigCraft app at {}", self.addr)
+        format!("attached to the Cami app at {}", self.addr)
     }
 }
 

@@ -228,7 +228,7 @@ pub fn builtins() -> Vec<Skill> {
             "Design review",
             "Checking a design for problems (contrast, spacing, alignment, consistency) and fixing them.",
             r#"
-Measure first, then judge. FigCraft's own checker does the measuring; you do what it cannot.
+Measure first, then judge. Cami's own checker does the measuring; you do what it cannot.
 1. If the file has a design brief, its spacing step, corners, brand colours and contrast target are already the review settings (design.configure); otherwise run design.configure with the grid, radii and brand colours the design uses.
 2. run_command design.audit on the selection, or on the frames you made (ids), with the Theme mode you designed in (modes: {Theme: Light}). Read the score, the counts and each finding (rule, node, message, fixable).
 3. run_command design.fix with the same scope (dryRun first if many layers change): it repairs the fixable findings in one undo step. Then design.audit again to confirm.

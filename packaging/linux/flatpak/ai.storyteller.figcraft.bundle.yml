@@ -49,7 +49,7 @@ modules:
     buildsystem: simple
     build-commands:
       - install -Dm755 bin/figcraft /app/bin/figcraft
-      # The headless CLI, in tarballs built with apps/figcraft-cli.
+      # The headless CLI, in tarballs built with apps/cami-cli.
       - if [ -x bin/figcraft-cli ]; then install -Dm755 bin/figcraft-cli /app/bin/figcraft-cli; fi
       - install -Dm644 share/applications/ai.storyteller.figcraft.desktop /app/share/applications/ai.storyteller.figcraft.desktop
       # .figcraft; the runtime's shared-mime-info already knows SVG, PNG and JPEG.

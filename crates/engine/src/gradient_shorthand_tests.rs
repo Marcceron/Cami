@@ -1,5 +1,5 @@
 //! The documented gradient shorthand (`{"type":"linearGradient","stops":["#hex",…]}`) works
-//! through every route into the engine, not only MCP (#252): `figcraft-cli run` and the control
+//! through every route into the engine, not only MCP (#252): `cami-cli run` and the control
 //! channel send params straight to `Session::execute`.
 
 use figcraft_color::Paint;

@@ -114,7 +114,7 @@ pub struct DocState {
     pub(crate) last_duplicate: Option<cmd::edit::Duplicated>,
     images_left_in_file: Option<(String, usize)>,
     /// The file on disk as this tab last read or wrote it: a save refuses to replace what another
-    /// app (figcraft-cli, say) wrote to it since (#1330).
+    /// app (cami-cli, say) wrote to it since (#1330).
     pub(crate) on_disk: Option<library::Stamp>,
     /// A failed external refresh and its next automatic retry (transient, never saved).
     pub refresh_failure: Option<cmd::file::RefreshFailure>,
@@ -123,7 +123,7 @@ pub struct DocState {
     pub(crate) disk_conflict: Option<library::Stamp>,
     /// Image fills being edited in another app (`image.editInPhotoCraft`; not saved).
     pub(crate) image_edits: Vec<cmd::image::ImageEdit>,
-    /// The stamp each edited image file had when FigCraft last wrote it (not saved).
+    /// The stamp each edited image file had when Cami last wrote it (not saved).
     pub(crate) image_writes: BTreeMap<String, file_access::Stamp>,
     /// Where each page's view was left in this session (its centre and zoom; see
     /// [`Self::open_page`]; not saved).

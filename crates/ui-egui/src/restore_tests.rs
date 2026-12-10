@@ -457,7 +457,7 @@ fn online(file: &str) -> SavedTab {
 
 /// A run with `saved` on offer or kept, the records of online files `files` and the scripted server.
 fn online_run(saved: SavedSession, files: &[&str]) -> (Run, Arc<Mutex<Script>>) {
-    let link = |f: &str| format!("figcraft://join?server={SERVER}&file={f}&token=EditSecretEditSecret00");
+    let link = |f: &str| format!("cami://join?server={SERVER}&file={f}&token=EditSecretEditSecret00");
     let records: Vec<Value> = files
         .iter()
         .map(|f| json!({"server": SERVER, "file": f, "name": format!("Online {f}"), "owner": "OwnerSecretOwnerSecret", "edit": link(f), "view": "", "created": 1, "opened": 1}))

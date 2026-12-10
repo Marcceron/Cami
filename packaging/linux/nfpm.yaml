@@ -1,6 +1,6 @@
 # .deb and .rpm packages (nfpm: https://nfpm.goreleaser.com). Run by package.sh, which stages
 # the file tree, substitutes its path for ${STAGE} (nfpm doesn't expand env vars in `src`),
-# drops the lines marked `#cli` when the workspace has no apps/figcraft-cli (and those marked
+# drops the lines marked `#cli` when the workspace has no apps/cami-cli (and those marked
 # `#stable-cli` in a Nightly build, which ships no CLI man pages or completions), and exports VERSION,
 # NFPM_ARCH and FIGCRAFT_MAINTAINER.
 #
@@ -16,7 +16,7 @@ section: graphics
 priority: optional
 maintainer: ${FIGCRAFT_MAINTAINER}
 vendor: Learning Machines LLC
-homepage: https://getartcraft.com/apps/figcraft
+homepage: https://getartcraft.com/apps/cami
 license: MIT OR Apache-2.0
 description: |-
   Open-source, native interface design and prototyping tool.

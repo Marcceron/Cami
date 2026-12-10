@@ -1,6 +1,6 @@
 //! A variable font's optical size follows the text size in Figma, also for a named style (the
 //! glyph advances `.fig` files save show it: SF Pro Regular at 17 px is the 17 cut, at 20 px the
-//! 20 cut). A `.fig` import carries the size as the text's `opsz` value, so FigCraft draws the
+//! 20 cut). A `.fig` import carries the size as the text's `opsz` value, so Cami draws the
 //! same cut instead of the named instance's.
 
 use serde_json::json;
@@ -27,7 +27,7 @@ fn a_fig_import_sets_the_optical_size_to_the_text_size() {
         let props = json!({"fontFamily": "SF Pro", "fontStyle": "Regular", "fontSize": size});
         s.execute("text.create", &json!({"text": "Handgloves", "x": 0, "y": y, "name": name, "props": props})).unwrap();
     }
-    assert_eq!(opsz(s.doc().unwrap(), "Body"), None, "FigCraft's own text keeps the named instance's");
+    assert_eq!(opsz(s.doc().unwrap(), "Body"), None, "Cami's own text keeps the named instance's");
     let (bytes, _) = figcraft_format::fig::export(s.doc().unwrap(), None).unwrap();
     let back = crate::cmd::file::load_fig(&bytes, "x").unwrap().unwrap().doc;
     let f = figcraft_text::fontdb::find_face("SF Pro", "Regular").unwrap();

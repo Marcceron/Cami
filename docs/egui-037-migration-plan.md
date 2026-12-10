@@ -140,20 +140,20 @@ No build, test, benchmark, browser run or GUI check was performed for this plan.
 
 | Target | Manifest / source | Current features / role | 0.37 action |
 |---|---|---|---|
-| Desktop app | `apps/figcraft/Cargo.toml`, `apps/figcraft/src/main.rs` | eframe `default_fonts`, `wgpu`, `accesskit`, `wayland`, `x11`; wgpu renderer; Windows `windows 0.62`; macOS `fmv-macos-events`; Linux `winit` `wayland-csd-adwaita-notitle` | Keep feature shape; add final eframe/egui revisions; enable `clipboard` explicitly; keep `system_fonts` off initially; repoint `craft-window` to the final craft-libs revision |
-| Browser app | `apps/figcraft-web/Cargo.toml`, `src/main.rs`, `src/web.rs` | wasm32 eframe `default_fonts`, `wgpu`, `accesskit`; `WebRunner`; WebGPU/WebGL2 | Update eframe/egui; keep `web_screen_reader` disabled as at baseline; `web_file` is an egui feature used by eframe for wasm, not a FigCraft feature to “verify” independently |
+| Desktop app | `apps/cami/Cargo.toml`, `apps/cami/src/main.rs` | eframe `default_fonts`, `wgpu`, `accesskit`, `wayland`, `x11`; wgpu renderer; Windows `windows 0.62`; macOS `fmv-macos-events`; Linux `winit` `wayland-csd-adwaita-notitle` | Keep feature shape; add final eframe/egui revisions; enable `clipboard` explicitly; keep `system_fonts` off initially; repoint `craft-window` to the final craft-libs revision |
+| Browser app | `apps/cami-web/Cargo.toml`, `src/main.rs`, `src/web.rs` | wasm32 eframe `default_fonts`, `wgpu`, `accesskit`; `WebRunner`; WebGPU/WebGL2 | Update eframe/egui; keep `web_screen_reader` disabled as at baseline; `web_file` is an egui feature used by eframe for wasm, not a FigCraft feature to “verify” independently |
 | UI crate | `crates/ui-egui/Cargo.toml`, `src/lib.rs` | egui/egui_extras 0.36, no eframe; about 1,478 egui references; no kittest dev-dependency | Update egui/egui_extras; add `default_fonts` and `egui_kittest` 0.37 for strict a11y tests; add the local capture adapter; mechanical API migration |
 | Text/render | `crates/text`, `crates/render` | no egui dependency; own harfrust/skrifa/tiny-skia | No code change expected; verify duplicate harfrust/skrifa versions and UI/document metrics |
-| CLI/server/MCP | `apps/figcraft-cli`, `apps/figcraft-server`, `crates/mcp` | no egui/eframe (MCP headless) | No dependency change; keep commands and outputs |
+| CLI/server/MCP | `apps/cami-cli`, `apps/cami-server`, `crates/mcp` | no egui/eframe (MCP headless) | No dependency change; keep commands and outputs |
 | Plugins | `plugins/` separate workspace | no egui | No change |
 
 Entry points:
 
-- Native: `apps/figcraft/src/main.rs` `main()` → `eframe::run_native`; `App::logic`,
+- Native: `apps/cami/src/main.rs` `main()` → `eframe::run_native`; `App::logic`,
   `App::raw_input_hook`, `App::ui`, `App::on_exit`.
 - Child windows: `crates/ui-egui/src/windows.rs` `Windows`, `viewport`, `show`, `draw`,
   `enter`/`leave`, `as_window`.
-- Browser: `apps/figcraft-web/src/web.rs` `start`, `WebShell::ui`, `WebServices`.
+- Browser: `apps/cami-web/src/web.rs` `start`, `WebShell::ui`, `WebServices`.
 - Headless/UI tests: `Context::default().run_ui(...)` in many `crates/ui-egui/src/*_tests.rs`
   files; `crates/ui-egui/src/idle_tests.rs` has the frame/idle harness; `windows_tests.rs` has the
   `run_logic` hidden-window harness.
@@ -166,8 +166,8 @@ Build/test entry points:
 - `xtask/src/main.rs`: `ci`, `layers`, `assets`, `wasm`, `bench`, `plugins`.
 - `crates/ui-egui/src/perf_tests.rs`: ignored `perf_ui_frames` and `report_components` benchmarks,
   currently printing arithmetic means only.
-- `apps/figcraft-cli/src/perf.rs`: release engine/render timings, currently a mean of several runs.
-- `apps/figcraft-web`: `trunk build --release`; `packaging/web/package.sh` enforces the 24 MiB
+- `apps/cami-cli/src/perf.rs`: release engine/render timings, currently a mean of several runs.
+- `apps/cami-web`: `trunk build --release`; `packaging/web/package.sh` enforces the 24 MiB
   wasm cap.
 - Windows ARM workflow only packages/installs; Windows x64 build/test and visible GUI checks must be
   run separately through the VM workflow. FreeBSD is a nightly VM build/package job; macOS is
@@ -177,7 +177,7 @@ Build/test entry points:
 
 On 0.36.2 the app already uses `eframe::App::logic` and `eframe::App::ui`:
 
-- `apps/figcraft/src/main.rs` `App::logic` drains the control queue, hidden requests, Apple events,
+- `apps/cami/src/main.rs` `App::logic` drains the control queue, hidden requests, Apple events,
   close requests, title updates and recovery.
 - `App::ui` wraps `FigApp::ui` in `windows::guard`.
 - `crates/ui-egui/src/lib.rs` `FigApp::ui` calls `self.logic(&ctx)`, `autosave_tick`,
@@ -275,8 +275,8 @@ and compare behavior with the shared prototype; do not add the entire crate sole
 |---|---|---|
 | Root `[workspace.dependencies]` | `egui = "0.37"`, `egui_extras = "0.37"`, `eframe = "0.37"` | Pin all three and verify in the lock |
 | `crates/ui-egui/Cargo.toml` | `egui = { workspace = true, features = ["default_fonts"] }` (or the workspace dep carries it) | 0.37 egui default features are empty; `theme::install_fonts` calls `FontDefinitions::default()` and tests without eframe need real fallback fonts |
-| `apps/figcraft/Cargo.toml` | Keep `default_fonts`; enable `clipboard` explicitly; keep `wgpu`, `accesskit`, `wayland`, `x11` | eframe 0.37 `default_fonts` forwards to egui; `clipboard` is optional in 0.37 |
-| `apps/figcraft-web/Cargo.toml` | Keep `default_fonts`, `wgpu`, `accesskit`; keep `web_screen_reader` disabled | Browser has no system-font provider; keep the 24 MiB wasm budget |
+| `apps/cami/Cargo.toml` | Keep `default_fonts`; enable `clipboard` explicitly; keep `wgpu`, `accesskit`, `wayland`, `x11` | eframe 0.37 `default_fonts` forwards to egui; `clipboard` is optional in 0.37 |
+| `apps/cami-web/Cargo.toml` | Keep `default_fonts`, `wgpu`, `accesskit`; keep `web_screen_reader` disabled | Browser has no system-font provider; keep the 24 MiB wasm budget |
 | eframe `system_fonts` | Off initially | FigCraft already scans system fonts and installs only needed faces; enabling fontique adds a second scan and nondeterminism. Evaluate later with a separate measured PR |
 | `clipboard` | Explicitly enable native `eframe/clipboard` in F2 to preserve 0.36 OS text clipboard behavior; verify E4/W15P and image alpha | 0.36 forced the integration feature; 0.37 makes it optional. Keep existing arboard image handling and browser clipboard paths separately tested |
 | `epaint/color_fonts` | Off by default | 0.37 color-glyph support is behind this feature. Do not claim color-emoji coverage in the normal build; if browser/native color emoji becomes an acceptance requirement, enable it in a separate feature job with the pinned Noto Color Emoji fixture and a color-glyph test |
@@ -287,10 +287,10 @@ and compare behavior with the shared prototype; do not add the entire crate sole
 Every command below is a payload for the managed workflow in section 7.1; do not run it directly:
 
 ```sh
-cargo tree --locked -p figcraft -i egui
-cargo tree --locked -p figcraft -i eframe
-cargo tree --locked -p figcraft -i winit
-cargo tree --locked -p figcraft -d
+cargo tree --locked -p cami -i egui
+cargo tree --locked -p cami -i eframe
+cargo tree --locked -p cami -i winit
+cargo tree --locked -p cami -d
 cargo metadata --locked --format-version 1
 ```
 
@@ -440,7 +440,7 @@ Current `crates/ui-egui/src/control.rs`:
   viewport in arrival order.
 - `shot_reply` encodes PNG and writes via `figcraft_engine::file_access::write`.
 - `idle_tests` manufactures `Event::Screenshot`; `windows_tests` only tests the hidden-window error.
-- `apps/figcraft/src/control_server.rs` marks the request cancelled after the transport timeout, but
+- `apps/cami/src/control_server.rs` marks the request cancelled after the transport timeout, but
   `PendingShot` does not retain that flag and `drain` only checks `now - since < SHOT_TIMEOUT`.
 
 0.37 replaces the event with a one-shot `ScreenshotCallback`; `UserData` and `Event::Screenshot`
@@ -571,7 +571,7 @@ first-pass guard is used only for `ui_setup`; it is not a command or queue guard
 
 #### Callback wiring
 
-- `apps/figcraft/src/main.rs::App::logic` calls
+- `apps/cami/src/main.rs::App::logic` calls
   `with_app(|fig| windows::guard(fig, ctx, |fig| fig.background_tick(ctx, &mut clock)))` on every
   callback. Wrapping in `windows::guard` preserves `file_access::confined` automation roots and
   panic recovery for autosave/recovery/preference writes. Set `fig.logic_ticked = true` when the tick
@@ -773,7 +773,7 @@ first-pass guard is used only for `ui_setup`; it is not a command or queue guard
 - Title bars: `craft-window` decides `TitleBar::Native/Inset/Custom`; `window_chrome` maps to
   `ViewportBuilder`. 0.37 keeps these builder methods. macOS traffic-light positioning is not
   changed without a Mac; `Frame::set_traffic_lights_position` is available if later measured.
-- GPU: `apps/figcraft/src/graphics.rs::backends/configure` still mutates
+- GPU: `apps/cami/src/graphics.rs::backends/configure` still mutates
   `WgpuConfiguration`/`WgpuSetup::CreateNew(create).instance_descriptor.backends`; verify compile
   and preserve DX12-then-GL on Windows. E2/E3 stay. Measure `Renderer::new`/first frame on Windows
   DX12; do not report compile time as UI performance.
@@ -910,7 +910,7 @@ Candidate runs use paired A/B/A/B ordering; do not compare compile duration with
 
 1. `figcraft-cli perf --layers 1000,10000,50000`: build/open, save/load, full render, retained pan,
    one-layer edit, hit test, hover, node edit, undo/redo, boolean drag, normalize, inspect,
-   select-all+move. Existing rows in `apps/figcraft-cli/src/perf.rs::measure`.
+   select-all+move. Existing rows in `apps/cami-cli/src/perf.rs::measure`.
 2. `perf_ui_frames` / `report_components`: idle, hover, wheel pan, one layer selected, Prototype
    tab, all screens expanded, scroll layers, filter, keyboard navigation, bottom-layer reveal,
    collapse all, Assets panel first/idle/scroll, edit a component, instance with many properties,
@@ -943,7 +943,7 @@ Candidate runs use paired A/B/A/B ordering; do not compare compile duration with
   30 samples, not 5. Report raw samples, median, p95, min/max, MAD and sample count; report p99 only
   where the sample count supports it. A coefficient of variation >5% triggers a rerun on an idle
   machine and a recorded explanation. Modify `crates/ui-egui/src/perf_tests.rs` and
-  `apps/figcraft-cli/src/perf.rs` to emit raw samples and these aggregates; the current means-only
+  `apps/cami-cli/src/perf.rs` to emit raw samples and these aggregates; the current means-only
   output is not acceptance evidence.
 - Three-way acceptance on paired baseline/candidate (shared suite floors are no looser than 5%
   median / 10% p95; FigCraft keeps its stricter engine/render/UI gates):
@@ -1020,7 +1020,7 @@ Each stage is a separate reviewable PR/branch and must be green on its own:
 
 - **F1** includes the queued hidden screenshot/input behavior above and its basic
   paint/timeout regression in the atomic callback migration. It touches `crates/ui-egui/src/lib.rs`, `windows.rs`, `control.rs`, `present.rs` and
-  `apps/figcraft/src/main.rs` plus tests; no manifest/dependency change. It proves the new
+  `apps/cami/src/main.rs` plus tests; no manifest/dependency change. It proves the new
   background/UI split and action tokens on 0.36 first, including the native/web call sequence,
   hidden logic, forced hidden paint, restore-with-buffered-input and two-window global work.
 - **F2** is atomic: root/app/UI manifests, `Cargo.lock`, final patches, `ui-egui`

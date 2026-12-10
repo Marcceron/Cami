@@ -803,6 +803,116 @@ dependencies = [
 ]
 
 [[package]]
+name = "cami"
+version = "0.24.0"
+dependencies = [
+ "arboard",
+ "chrono",
+ "craft-automation",
+ "craft-control",
+ "craft-menu",
+ "craft-nightly",
+ "craft-settings",
+ "craft-update",
+ "craft-window",
+ "eframe",
+ "egui",
+ "env_logger",
+ "figcraft-collab-net",
+ "figcraft-engine",
+ "figcraft-format",
+ "figcraft-text",
+ "figcraft-ui-egui",
+ "fmv-macos-events",
+ "image",
+ "log",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "rfd",
+ "rustix 1.1.6",
+ "serde_json",
+ "wat",
+ "wayland-client",
+ "webbrowser",
+ "windows",
+ "winit",
+ "winresource",
+ "winsafe",
+ "x11rb-protocol",
+ "xcursor",
+ "zbus",
+]
+
+[[package]]
+name = "cami-cli"
+version = "0.24.0"
+dependencies = [
+ "clap",
+ "clap_complete",
+ "clap_mangen",
+ "craft-automation",
+ "craft-control",
+ "craft-settings",
+ "figcraft-collab-net",
+ "figcraft-doc",
+ "figcraft-engine",
+ "figcraft-format",
+ "figcraft-mcp",
+ "figcraft-render",
+ "figcraft-svg",
+ "figcraft-text",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cami-server"
+version = "0.24.0"
+dependencies = [
+ "chrono",
+ "crc32fast",
+ "ctrlc",
+ "env_logger",
+ "figcraft-collab",
+ "figcraft-collab-net",
+ "figcraft-doc",
+ "figcraft-engine",
+ "figcraft-format",
+ "figcraft-plugin",
+ "log",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
+ "tungstenite",
+ "wat",
+ "zip",
+]
+
+[[package]]
+name = "cami-web"
+version = "0.24.0"
+dependencies = [
+ "base64 0.22.1",
+ "craft-web-api",
+ "craft-web-host",
+ "eframe",
+ "egui",
+ "figcraft-collab-net",
+ "figcraft-engine",
+ "figcraft-format",
+ "figcraft-text",
+ "figcraft-ui-egui",
+ "js-sys",
+ "log",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "cap-primitives"
 version = "4.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2847,49 +2957,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
-name = "figcraft"
-version = "0.20.0"
-dependencies = [
- "arboard",
- "chrono",
- "craft-automation",
- "craft-control",
- "craft-menu",
- "craft-nightly",
- "craft-settings",
- "craft-update",
- "craft-window",
- "eframe",
- "egui",
- "env_logger",
- "figcraft-collab-net",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-text",
- "figcraft-ui-egui",
- "fmv-macos-events",
- "image",
- "log",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "rfd",
- "rustix 1.1.6",
- "serde_json",
- "wat",
- "wayland-client",
- "webbrowser",
- "windows",
- "winit",
- "winresource",
- "winsafe",
- "x11rb-protocol",
- "xcursor",
- "zbus",
-]
-
-[[package]]
 name = "figcraft-agent"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "figcraft-color",
@@ -2904,30 +2973,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "figcraft-cli"
-version = "0.20.0"
-dependencies = [
- "clap",
- "clap_complete",
- "clap_mangen",
- "craft-automation",
- "craft-control",
- "craft-settings",
- "figcraft-collab-net",
- "figcraft-doc",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-mcp",
- "figcraft-render",
- "figcraft-svg",
- "figcraft-text",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "figcraft-collab"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2945,7 +2992,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-collab-net"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "figcraft-collab",
@@ -2971,7 +3018,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-color"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "kurbo",
  "moxcms",
@@ -2981,7 +3028,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-doc"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "figcraft-color",
  "figcraft-geom",
@@ -2994,7 +3041,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-engine"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3036,7 +3083,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-format"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "craft-color",
  "craft-color-transform",
@@ -3069,7 +3116,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-geom"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "kurbo",
  "serde",
@@ -3077,7 +3124,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-layout"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "figcraft-doc",
  "figcraft-geom",
@@ -3085,7 +3132,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-mcp"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "craft-automation",
@@ -3103,7 +3150,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-pathops"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "figcraft-doc",
  "figcraft-geom",
@@ -3112,7 +3159,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-pdf"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "craft-pdf",
  "figcraft-color",
@@ -3130,7 +3177,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-plugin"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "figcraft-color",
  "serde",
@@ -3143,7 +3190,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-render"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "craft-gif",
  "craft-image-codecs",
@@ -3163,33 +3210,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "figcraft-server"
-version = "0.20.0"
-dependencies = [
- "chrono",
- "crc32fast",
- "ctrlc",
- "env_logger",
- "figcraft-collab",
- "figcraft-collab-net",
- "figcraft-doc",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-plugin",
- "log",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "sha2",
- "toml",
- "tungstenite",
- "wat",
- "zip",
-]
-
-[[package]]
 name = "figcraft-svg"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "craft-svg",
@@ -3207,7 +3229,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-text"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "core-text",
  "craft-font-catalog",
@@ -3226,7 +3248,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-ui-egui"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "base64 0.22.1",
  "brotli",
@@ -3264,7 +3286,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-vectordrawable"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "craft-vectordrawable",
  "figcraft-color",
@@ -3275,28 +3297,6 @@ dependencies = [
  "figcraft-text",
  "roxmltree 0.21.2",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "figcraft-web"
-version = "0.20.0"
-dependencies = [
- "base64 0.22.1",
- "craft-web-api",
- "craft-web-host",
- "eframe",
- "egui",
- "figcraft-collab-net",
- "figcraft-engine",
- "figcraft-format",
- "figcraft-text",
- "figcraft-ui-egui",
- "js-sys",
- "log",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]
@@ -8858,7 +8858,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "0.20.0"
+version = "0.24.0"
 dependencies = [
  "figcraft-engine",
  "serde_json",

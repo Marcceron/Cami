@@ -328,7 +328,7 @@ frame that only holds it, pages and library copies are left out.
 | `crates/ui-egui/src/control.rs` | drain bridge calls, pump replies (two call sites); `ui.set {leftTab: "agent"}` |
 | `crates/ui-egui/src/menus.rs` | the canvas context menu's Agent entries (one call, for a selection) |
 | `crates/ui-egui/src/services.rs` | `agent_config_path` (defaulted method, no breakage) |
-| `apps/figcraft/src/services.rs` | the desktop path for `agents.json` |
+| `apps/cami/src/services.rs` | the desktop path for `agents.json` |
 | `xtask/src/layers.rs` | table entry and two same-layer pairs |
 
 Everything else lives in files upstream does not touch. Keep the table above current: it is the

@@ -62,7 +62,9 @@ pub struct Tokens {
     pub focus: Color32,
 }
 
-/// FigCraft's brand green for solid surfaces.
+/// Cami's brand green for solid surfaces.
+pub const CAMI_GREEN: Color32 = Color32::from_rgb(0x00, 0xFF, 0x8F);
+
 pub const BRAND: Color32 = Color32::from_rgb(0x02, 0xDA, 0x96);
 /// Contrast-safe green for thin selection outlines and white-on-green labels.
 /// It reaches 4.5:1 on white and 3:1 on the dark canvas.
@@ -374,7 +376,7 @@ pub fn install_fonts(ctx: &Context, system: bool, cjk: u8) {
     }
     brand.extend(fonts.families.get(&FontFamily::Name("semibold".into())).cloned().unwrap_or_default());
     fonts.families.insert(FontFamily::Name("brand".into()), brand);
-    // CJK and other scripts from craft-fonts as fallbacks (Noto Sans CJK only with FIGCRAFT_EMBED_CJK).
+    // CJK and other scripts from craft-fonts as fallbacks (Noto Sans CJK only with CAMI_EMBED_CJK).
     const BUILT_IN: [&str; 8] = [
         "Inter",
         "BIZ UDPGothic",
@@ -426,7 +428,7 @@ pub fn install_fonts(ctx: &Context, system: bool, cjk: u8) {
         }
     }
     // Through the runtime's font loader: it records what framework text reads of the definitions
-    // (the semibold family FigCraft defines above), and a pass that installs them is laid out again.
+    // (the semibold family Cami defines above), and a pass that installs them is laid out again.
     craft_ui::fonts::load(ctx, fonts);
 }
 
@@ -499,15 +501,7 @@ pub fn brand(size: f32) -> FontId {
 
 /// The two-tone Archivo wordmark used in the home sidebar and About window.
 pub fn paint_wordmark(painter: &egui::Painter, left_center: egui::Pos2, size: f32, t: &Tokens) {
-    let font = brand(size);
-    if crate::appearance::camaleon_version().is_some() {
-        painter.text(left_center, egui::Align2::LEFT_CENTER, "Camaleón", font, t.accent_text);
-        return;
-    }
-    let fig = painter.layout_no_wrap("Fig".into(), font.clone(), t.text);
-    let fig_width = fig.size().x;
-    painter.galley(egui::pos2(left_center.x, left_center.y - fig.size().y / 2.0), fig, t.text);
-    painter.text(egui::pos2(left_center.x + fig_width, left_center.y), egui::Align2::LEFT_CENTER, "Craft", font, t.accent_text);
+    painter.text(left_center, egui::Align2::LEFT_CENTER, "Cami", brand(size), t.accent_text);
 }
 
 /// Paint the current edition's mark, or the original bundled mark in standard builds.
@@ -521,7 +515,7 @@ pub fn paint_app_icon(ui: &egui::Ui, rect: egui::Rect) {
 pub(crate) fn paint_brand_icon(painter: &egui::Painter, rect: egui::Rect) -> bool {
     static ICON: OnceLock<Option<egui::ColorImage>> = OnceLock::new();
     let image = ICON.get_or_init(|| {
-        let bytes = crate::appearance::app_icon().unwrap_or(include_bytes!("../../../assets/app-icon/figcraft-64.png"));
+        let bytes = crate::appearance::assets().inside.as_deref().unwrap_or(include_bytes!("../../../cami/macos/Resources/Appearance/Inside.png"));
         let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
         Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
     });
@@ -533,7 +527,11 @@ pub(crate) fn paint_brand_icon(painter: &egui::Painter, rect: egui::Rect) -> boo
         ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
         texture
     });
-    painter.image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    let size = egui::vec2(image.size[0] as f32, image.size[1] as f32);
+    let scale = (rect.width() / size.x).min(rect.height() / size.y);
+    let fitted = egui::Rect::from_center_size(rect.center(), size * scale);
+    let tint = if ctx.global_style().visuals.dark_mode { CAMI_GREEN } else { Color32::BLACK };
+    painter.image(texture.id(), fitted, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), tint);
     true
 }
 
@@ -567,6 +565,36 @@ pub fn doc_c32(ctx: &Context, c: figcraft_color::Color) -> Color32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn inside_mark_changes_colour_when_the_same_context_changes_theme() {
+        let ctx = crate::framework::headless_context();
+        let mut texture = None;
+        for dark in [true, false, true] {
+            ctx.set_visuals(if dark { egui::Visuals::dark() } else { egui::Visuals::light() });
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(48.0, 48.0));
+                assert!(super::paint_brand_icon(ui.painter(), rect));
+            });
+            let meshes: Vec<_> = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Mesh(mesh) => Some(mesh),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(meshes.len(), 1);
+            let mesh = meshes[0];
+            let expected = if dark { super::CAMI_GREEN } else { egui::Color32::BLACK };
+            assert!(mesh.vertices.iter().all(|v| v.color == expected));
+            if let Some(previous) = texture {
+                assert_eq!(mesh.texture_id, previous);
+            }
+            texture = Some(mesh.texture_id);
+            out.textures_delta.clear();
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -675,7 +703,7 @@ mod tests {
     #[test]
     fn ui_font_draws_hindi_with_the_built_in_devanagari_face() {
         // The web offers Hindi only when the build embeds Noto Sans Devanagari
-        // (FIGCRAFT_EMBED_SCRIPTS=Deva, see cjk::shows); without system fonts that face draws the UI.
+        // (CAMI_EMBED_SCRIPTS=Deva, see cjk::shows); without system fonts that face draws the UI.
         if !figcraft_text::CRAFT_FONTS.iter().any(|f| f.family == "Noto Sans Devanagari") {
             eprintln!("built without craft-fonts' Noto Sans Devanagari; skipping");
             return;

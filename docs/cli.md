@@ -46,7 +46,7 @@ Still as before, and a known gap against the RFC:
 From the workspace root, run:
 
 ```sh
-cargo run -p figcraft-cli --example man-and-completions -- target/cli-docs
+cargo run -p cami-cli --example man-and-completions -- target/cli-docs
 ```
 
 The example reuses the CLI's clap definitions without running a command, scanning fonts or opening

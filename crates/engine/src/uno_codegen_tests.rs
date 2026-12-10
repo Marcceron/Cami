@@ -566,7 +566,7 @@ fn a_hugging_frame_has_no_size_of_its_own_the_root_included() {
     let code = uno(&mut s, outer);
     let has = |c: &[String], p: &str| c.iter().any(|l| l.starts_with(p));
     let root = chain(&code, "row");
-    // The root hugs too: its size follows its content, as FigCraft lays it out.
+    // The root hugs too: its size follows its content, as Cami lays it out.
     assert!(!has(&root, ".Width(") && !has(&root, ".Height("), "{code}");
     let nested = chain(&code, "inner");
     assert!(!has(&nested, ".Width(") && !has(&nested, ".Height("), "{code}");
@@ -687,7 +687,7 @@ fn a_grid_frame_is_a_grid_with_tracks_spacing_and_cells_from_the_layout_crate() 
         assert!(root.contains(&call.to_string()), "{call} in {code}");
     }
     assert!(!code.contains("new AutoLayout()") && !code.contains("// not mapped"), "{code}");
-    // Every child sits in the cell FigCraft's own layout gives it.
+    // Every child sits in the cell Cami's own layout gives it.
     let doc = s.doc().unwrap();
     let (cells, _) = figcraft_layout::grid_place(doc, doc.node(g).unwrap().layout.as_ref().unwrap(), &kids);
     for (cell, name) in cells.iter().zip(["a", "b", "c", "d", "e"]) {

@@ -11,7 +11,7 @@ session and the transport). **Step 4 is implemented**: the browser build joins s
 app hosts and publishes files to a server, and `figcraft://` invite links open the app and join. Styles, variables, collections,
 modes and comments created in a session take ids from their creator's id space, and others' text
 carets, cursor chat and spotlights show live (see Presence). **Step 5 is implemented**: the
-standalone `figcraft-server` (`apps/figcraft-server`, running it: [`server.md`](server.md)) keeps
+standalone `figcraft-server` (`apps/cami-server`, running it: [`server.md`](server.md)) keeps
 many files with persistence and compaction, and share links that let people edit or only view;
 the app publishes to it, and a file's team library lives there for other files to use. Files are
 shared with **join codes** (see *Sharing with a join code*): online through a server that names
@@ -841,7 +841,7 @@ resuming with its offline edits, and leaving the session going back to snapshot 
   browser opens them; see *Built (the standalone server)*). Some browsers also ask before a public
   site may reach private network addresses.
 
-*Built* (the standalone server, `apps/figcraft-server`; running it: [`server.md`](server.md)):
+*Built* (the standalone server, `apps/cami-server`; running it: [`server.md`](server.md)):
 
 - **One hub for both hosts.** The app's session host and the server run the same hub
   (`crates/collab-net/src/hub.rs`): the listener, a reader and a writer thread per connection,
@@ -1125,7 +1125,7 @@ chooses to share on the network; the default is the invite link with a random to
   decodes in full is answered with `Refused` and a close; the first message must be `Hello` (for
   this file) or, on a server, `Manage`. The invite parser and the host's reader are fuzzed
   (`crates/collab-net`), and so are the server's readers of its own files and its port
-  (`apps/figcraft-server`).
+  (`apps/cami-server`).
 
 *Built* (the standalone server), and what it adds to the threat model:
 
@@ -1187,7 +1187,7 @@ chooses to share on the network; the default is the invite link with a random to
 4. **Browser client** (WebSocket through `web-sys`). **Done** (the web build joins
    desktop-hosted sessions and publishes files to a server, #917; `figcraft://` links open the desktop app and join).
 5. **Standalone `figcraft-server`** with persistence, compaction, share links and permissions.
-   **Done** (`apps/figcraft-server` on the shared hub; edit and view links, the server key,
+   **Done** (`apps/cami-server` on the shared hub; edit and view links, the server key,
    publishing from the app; see [`server.md`](server.md)), followed by open hosting for a public
    server (owner tokens, limits per address, idle expiry, reports and blocks), by sharing with
    join codes (online through the server, or carrying the host's address on the local network)

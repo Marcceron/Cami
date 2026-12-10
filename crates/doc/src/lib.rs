@@ -87,8 +87,8 @@ const MAX_RENDER_DEPTH: usize = 256;
 pub struct NodeId(pub u64);
 
 impl NodeId {
-    /// What a layer's link starts with: `figcraft://node/<id>`.
-    pub const LINK_PREFIX: &str = "figcraft://node/";
+    /// What a layer's link starts with: `cami://node/<id>`.
+    pub const LINK_PREFIX: &str = "cami://node/";
 
     /// The layer's link, as Copy link to selection copies it: an agent given it can pass it
     /// wherever a layer id goes, and read it as a resource.
@@ -106,9 +106,9 @@ impl std::fmt::Display for NodeId {
 impl std::str::FromStr for NodeId {
     type Err = std::num::ParseIntError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        // Accept "12", the "0:12" form other tools write and a layer's link ("figcraft://node/12").
+        // Accept "12", the "0:12" form other tools write and a layer's link ("cami://node/12").
         let t = s.trim();
-        let t = t.strip_prefix(Self::LINK_PREFIX).unwrap_or(t);
+        let t = t.strip_prefix(Self::LINK_PREFIX).or_else(|| t.strip_prefix("figcraft://node/")).unwrap_or(t);
         let t = t.rsplit(':').next().unwrap_or(t);
         if t.starts_with('+') {
             // `u64::parse` accepts a leading '+'; ids are digits only.

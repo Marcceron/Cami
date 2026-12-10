@@ -75,10 +75,7 @@ fn response(output: &mut impl BufRead, id: u64) -> Result<Value, String> {
 }
 
 fn catalogue(output: &mut impl BufRead, input: &mut impl Write) -> Result<Vec<String>, String> {
-    send(
-        input,
-        json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"figcraft","version":env!("CARGO_PKG_VERSION")},"capabilities":{}}}),
-    )?;
+    send(input, json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"cami","version":env!("CARGO_PKG_VERSION")},"capabilities":{}}}))?;
     response(output, 0)?;
     send(input, json!({"method":"initialized","params":{}}))?;
     let mut cursor = Value::Null;

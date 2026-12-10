@@ -231,7 +231,7 @@ pub(super) fn inspect(app: &mut FigApp, ui: &mut Ui) {
         return;
     };
     // The layer's name on one line: a long one ends with an ellipsis and shows in full on hover (#1650).
-    // Its button copies the layer's link (`figcraft://node/<id>`), which an agent takes as its id.
+    // Its button copies the layer's link (`cami://node/<id>`), which an agent takes as its id.
     let name = doc.node(first).map(|n| n.name.replace(['\r', '\n'], " ")).unwrap_or_default();
     let copy_link = crate::i18n::command("edit.copyLink", "Copy link to selection");
     let shown = widgets::elide_font(ui, &name, ui.available_width() - PAD - widgets::PAD_RIGHT - 28.0, semibold(11.0));

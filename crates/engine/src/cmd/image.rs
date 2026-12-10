@@ -29,7 +29,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "image.editInPhotoCraft",
             "Edit in PhotoCraft",
-            "{ids? (one layer), index? (an image fill; default its top one), path? (where to write the image; default a new file in a folder only this user can reach)} → {path, image, format}: writes the fill's image as its original file and links the file to the fill, so each save of it updates the fill (`image.syncEdits`, which the desktop app runs when it notices the save). The desktop app opens the file in PhotoCraft; figcraft-cli and MCP only write and link it",
+            "{ids? (one layer), index? (an image fill; default its top one), path? (where to write the image; default a new file in a folder only this user can reach)} → {path, image, format}: writes the fill's image as its original file and links the file to the fill, so each save of it updates the fill (`image.syncEdits`, which the desktop app runs when it notices the save). The desktop app opens the file in PhotoCraft; cami-cli and MCP only write and link it",
             false,
             edit_in_photocraft
         ),
@@ -389,7 +389,7 @@ fn edits_dir() -> Option<std::path::PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")).filter(|d| d.is_absolute()))?;
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     let base = std::env::temp_dir();
-    Some(base.join("FigCraft image edits"))
+    Some(base.join("Cami image edits"))
 }
 
 fn edit_in_photocraft(s: &mut Session, p: &Value) -> Result<Value> {

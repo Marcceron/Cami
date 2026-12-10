@@ -1,7 +1,7 @@
 //! Connections through an installed command-line agent: Claude Code, Codex or OpenCode.
 //!
-//! The person signs in to those programs with their own plan; FigCraft never sees that login. A
-//! turn runs the program once, non-interactively, with FigCraft's tools attached over MCP
+//! The person signs in to those programs with their own plan; Cami never sees that login. A
+//! turn runs the program once, non-interactively, with Cami's tools attached over MCP
 //! ([`crate::mcp_http`]) and its own built-in tools left out, and reads its JSON event stream. The
 //! program keeps the conversation; the next turn resumes it by the session id it reported.
 
@@ -91,7 +91,7 @@ fn prompt_on_stdin(turn: &Turn<'_>) -> bool {
 }
 
 /// The request as the program reads it: Codex has no flag for added instructions, so its first
-/// turn carries FigCraft's rules ahead of the prompt.
+/// turn carries Cami's rules ahead of the prompt.
 fn request(turn: &Turn<'_>) -> String {
     if turn.kind == ApiKind::Codex && turn.session.is_none() { format!("{}\n\n---\n\n{}", turn.system, turn.prompt) } else { turn.prompt.to_string() }
 }
@@ -115,7 +115,7 @@ fn stop(child: &mut Child, program: &Path) {
     let _ = child.wait();
 }
 
-/// Keep a console program from opening a console window of its own: FigCraft is a windowed app,
+/// Keep a console program from opening a console window of its own: Cami is a windowed app,
 /// and on Windows every console program it starts would otherwise show one while it runs.
 fn hidden(cmd: &mut Command) -> &mut Command {
     #[cfg(windows)]
@@ -229,7 +229,7 @@ pub struct Turn<'a> {
     /// The conversation to continue, from the last turn.
     pub session: Option<&'a str>,
     pub prompt: &'a str,
-    /// FigCraft's rules for the agent, added to the program's own.
+    /// Cami's rules for the agent, added to the program's own.
     pub system: &'a str,
     pub mcp_url: &'a str,
     pub mcp_token: &'a str,
@@ -240,11 +240,11 @@ pub struct Turn<'a> {
 }
 
 /// The token's environment variable for Codex, which reads a bearer token from one.
-const TOKEN_ENV: &str = "FIGCRAFT_MCP_TOKEN";
+const TOKEN_ENV: &str = "CAMI_MCP_TOKEN";
 
 /// Whether this OpenCode can run a turn on a server of its own (`run --standalone`, OpenCode 2).
 /// Without it, `run` joins the background service when one is running, and that service never sees
-/// the agent and MCP server FigCraft hands over in `OPENCODE_CONFIG_CONTENT`: the turn fails with
+/// the agent and MCP server Cami hands over in `OPENCODE_CONFIG_CONTENT`: the turn fails with
 /// "Agent not found". Asked once per program (`run --help`), because an OpenCode that doesn't know
 /// the flag refuses it as an unknown argument. Stop (`cancel`) ends the question early.
 fn opencode_standalone(program: &Path, cancel: &AtomicBool) -> bool {
@@ -256,7 +256,7 @@ fn opencode_standalone(program: &Path, cancel: &AtomicBool) -> bool {
     let Some((ok, help)) = finished(program, &["run", "--help"], Some(cancel)) else { return false };
     let standalone = lists_standalone(&help);
     // Remembered only when the program answered: one that failed to start (or was stopped) is
-    // asked again on the next turn, instead of losing the flag until FigCraft restarts.
+    // asked again on the next turn, instead of losing the flag until Cami restarts.
     if ok && let Ok(mut k) = known.lock() {
         k.insert(program.to_path_buf(), standalone);
     }
@@ -278,15 +278,15 @@ pub fn command(turn: &Turn<'_>, files: &[PathBuf], standalone: bool) -> Command 
     cmd.current_dir(turn.workdir).stdin(if piped { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     match turn.kind {
         ApiKind::ClaudeCode => {
-            let config = json!({"mcpServers": {"figcraft": {
+            let config = json!({"mcpServers": {"cami": {
                 "type": "http",
                 "url": turn.mcp_url,
                 "headers": {"Authorization": format!("Bearer {}", turn.mcp_token)},
             }}});
             cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
-            // Only FigCraft's tools: no shell, no file edits, no other MCP servers.
+            // Only Cami's tools: no shell, no file edits, no other MCP servers.
             cmd.args(["--strict-mcp-config", "--mcp-config"]).arg(config.to_string());
-            cmd.args(["--tools", "", "--allowedTools", "mcp__figcraft", "--disable-slash-commands"]);
+            cmd.args(["--tools", "", "--allowedTools", "mcp__cami", "--disable-slash-commands"]);
             cmd.arg("--append-system-prompt").arg(turn.system);
             if !turn.model.trim().is_empty() {
                 cmd.arg("--model").arg(turn.model.trim());
@@ -307,8 +307,8 @@ pub fn command(turn: &Turn<'_>, files: &[PathBuf], standalone: bool) -> Command 
             // resumed turn must keep the read-only sandbox.
             cmd.arg("exec");
             cmd.args(["--json", "--skip-git-repo-check", "--sandbox", "read-only"]);
-            cmd.arg("-c").arg(format!("mcp_servers.figcraft.url={}", toml_string(turn.mcp_url)));
-            cmd.arg("-c").arg(format!("mcp_servers.figcraft.bearer_token_env_var={}", toml_string(TOKEN_ENV)));
+            cmd.arg("-c").arg(format!("mcp_servers.cami.url={}", toml_string(turn.mcp_url)));
+            cmd.arg("-c").arg(format!("mcp_servers.cami.bearer_token_env_var={}", toml_string(TOKEN_ENV)));
             cmd.arg("--model").arg(if turn.model.trim().is_empty() { CODEX_DEFAULT_MODEL } else { turn.model.trim() });
             if let Some(effort) = turn.reasoning.effort() {
                 cmd.arg("-c").arg(format!("model_reasoning_effort={}", toml_string(effort)));
@@ -325,27 +325,27 @@ pub fn command(turn: &Turn<'_>, files: &[PathBuf], standalone: bool) -> Command 
         ApiKind::OpenCode => {
             let config = json!({
                 "$schema": "https://opencode.ai/config.json",
-                "mcp": {"figcraft": {
+                "mcp": {"cami": {
                     "type": "remote",
                     "url": turn.mcp_url,
                     "enabled": true,
                     "headers": {"Authorization": format!("Bearer {}", turn.mcp_token)},
                 }},
-                "agent": {"figcraft": {
-                    "description": "Designs in the open FigCraft window",
+                "agent": {"cami": {
+                    "description": "Designs in the open Cami window",
                     "mode": "primary",
                     "prompt": turn.system,
-                    "tools": {"*": false, "figcraft_*": true},
+                    "tools": {"*": false, "cami_*": true},
                 }},
             });
             cmd.env("OPENCODE_CONFIG_CONTENT", config.to_string());
             cmd.arg("run");
             if standalone {
-                // A server of the turn's own, started with FigCraft's config. The conversation
+                // A server of the turn's own, started with Cami's config. The conversation
                 // still resumes: sessions are kept in OpenCode's shared data folder.
                 cmd.arg("--standalone");
             }
-            cmd.args(["--format", "json", "--agent", "figcraft"]);
+            cmd.args(["--format", "json", "--agent", "cami"]);
             if !turn.model.trim().is_empty() {
                 cmd.arg("--model").arg(turn.model.trim());
             }
@@ -786,7 +786,7 @@ mod tests {
         let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
         let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
         assert_eq!(at("--tools").as_deref(), Some(""), "no built-in tools");
-        assert_eq!(at("--allowedTools").as_deref(), Some("mcp__figcraft"));
+        assert_eq!(at("--allowedTools").as_deref(), Some("mcp__cami"));
         assert!(args.contains(&"--strict-mcp-config".to_string()), "no other MCP servers");
         assert_eq!(at("--resume").as_deref(), Some("s-1"));
         assert_eq!(at("--").as_deref(), Some("--dangerous-looking prompt"), "the prompt is never read as a flag");
@@ -903,7 +903,7 @@ mod tests {
         let args = |standalone: bool| command(&turn, &[], standalone).get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
         let own = args(true);
         assert_eq!(own[..2], ["run", "--standalone"], "{own:?}");
-        assert!(own.windows(2).any(|w| w == ["--agent", "figcraft"]));
+        assert!(own.windows(2).any(|w| w == ["--agent", "cami"]));
         assert!(own.windows(2).any(|w| w == ["--session", "ses_1"]), "the conversation still resumes");
         assert!(own.ends_with(&["--".to_string(), "hi".to_string()]));
         let shared = args(false);
@@ -915,7 +915,7 @@ mod tests {
             .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
             .expect("the config goes with the turn");
         let config: Value = serde_json::from_str(&config).expect("json");
-        assert!(config.pointer("/agent/figcraft").is_some() && config.pointer("/mcp/figcraft/url").is_some());
+        assert!(config.pointer("/agent/cami").is_some() && config.pointer("/mcp/cami/url").is_some());
     }
 
     #[test]
@@ -932,7 +932,7 @@ mod tests {
     #[test]
     fn a_failed_standalone_question_is_asked_again() {
         // The first `run --help` fails (as when OpenCode couldn't start); the next one answers.
-        let dir = std::env::temp_dir().join(format!("figcraft-cli-probe-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cami-cli-probe-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dir");
         #[cfg(windows)]
@@ -961,7 +961,7 @@ mod tests {
 
     #[test]
     fn stop_before_the_turn_starts_starts_nothing() {
-        let dir = std::env::temp_dir().join(format!("figcraft-cli-stopped-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cami-cli-stopped-{}", std::process::id()));
         let turn = Turn {
             kind: ApiKind::OpenCode,
             program: &dir.join("missing-opencode"),
@@ -1005,7 +1005,7 @@ $w = [N.W]::GetConsoleWindow()
 
     #[test]
     fn a_package_manager_launcher_is_found_on_windows() {
-        let root = std::env::temp_dir().join(format!("figcraft-cli-locate-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("cami-cli-locate-{}", std::process::id()));
         let (shims, native) = (root.join("pnpm"), root.join("native"));
         std::fs::create_dir_all(&shims).expect("dir");
         std::fs::create_dir_all(&native).expect("dir");
@@ -1082,7 +1082,7 @@ $w = [N.W]::GetConsoleWindow()
     /// A launcher named `file`, in a folder of its own, written from `body`.
     #[cfg(windows)]
     fn launcher_named(name: &str, file: &str, body: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("figcraft-cli-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cami-cli-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dir");
         let path = dir.join(file);
@@ -1196,7 +1196,7 @@ $w = [N.W]::GetConsoleWindow()
         let Status::Ready(program) = status else { panic!("Codex is not ready: {status:?}") };
         assert!(is_batch(&program), "not a launcher: {}", program.display());
         eprintln!("signed in; launcher: {}", program.display());
-        let dir = std::env::temp_dir().join(format!("figcraft-cli-real-codex-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cami-cli-real-codex-{}", std::process::id()));
         let mut turn = Turn {
             kind: ApiKind::Codex,
             program: &program,
@@ -1204,7 +1204,7 @@ $w = [N.W]::GetConsoleWindow()
             reasoning: Reasoning::Auto,
             session: None,
             prompt: "Reply with the two words on the next two lines, joined by one space, and nothing else:\nALPHA\nBRAVO",
-            system: "This is a test of FigCraft.\nAnswer briefly; \"quotes\" & 100% stay as they are.",
+            system: "This is a test of Cami.\nAnswer briefly; \"quotes\" & 100% stay as they are.",
             mcp_url: "http://127.0.0.1:1/mcp",
             mcp_token: "t",
             workdir: &dir,

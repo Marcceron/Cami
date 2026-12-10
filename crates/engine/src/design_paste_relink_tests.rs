@@ -331,7 +331,7 @@ fn a_nested_instance_inside_a_pasted_main_links_too() {
 fn a_duplicated_main_does_not_take_later_pastes() {
     let mut s = Session::new();
     let main = ids(&paste(&mut s, html(payload_main(20, Some("btn")), "F1")))[0];
-    // An instance, detached, then made a component: a copy of the main that FigCraft made.
+    // An instance, detached, then made a component: a copy of the main that Cami made.
     let inst = ids(&s.execute("edit.duplicate", &json!({"ids": [main]})).unwrap())[0];
     s.execute("component.detach", &json!({"ids": [inst]})).unwrap();
     s.execute("component.create", &json!({"ids": [inst]})).unwrap();

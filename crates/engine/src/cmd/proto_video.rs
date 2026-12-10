@@ -11,14 +11,14 @@ use super::CommandSpec;
 use crate::params::{bool_of, get, req_targets};
 use crate::{Result, Session, bad, spec};
 
-/// What every video answer says: FigCraft plays videos without sound (Mute is kept all the same).
-pub const NO_SOUND: &str = "FigCraft plays videos without sound: Mute is saved, but nothing is heard either way";
+/// What every video answer says: Cami plays videos without sound (Mute is kept all the same).
+pub const NO_SOUND: &str = "Cami plays videos without sound: Mute is saved, but nothing is heard either way";
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![spec!(
         "proto.videoPlayback",
         "Video playback options",
-        "{ids?, autoplay? bool (plays from when its frame shows; default true), loop? bool (starts over at its end, else stops on its last frame; default true), mute? bool (saved only: FigCraft plays videos without sound; default true)}  sets the presented prototype's playback of every video fill of the layers (each needs one); without options reads the first layer's → {autoplay, loop, mute, sound: false, note}",
+        "{ids?, autoplay? bool (plays from when its frame shows; default true), loop? bool (starts over at its end, else stops on its last frame; default true), mute? bool (saved only: Cami plays videos without sound; default true)}  sets the presented prototype's playback of every video fill of the layers (each needs one); without options reads the first layer's → {autoplay, loop, mute, sound: false, note}",
         true,
         playback
     )]

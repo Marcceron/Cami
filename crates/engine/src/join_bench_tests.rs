@@ -3,8 +3,8 @@
 //! Run in release:
 //! `cargo test --release -p figcraft-engine --lib join_timings -- --ignored --nocapture`.
 //!
-//! `FIGCRAFT_JOIN_BENCH_LAYERS` sets the layer count (default 120000) and
-//! `FIGCRAFT_JOIN_BENCH_CATCH_UP` which catch-ups to time (`delta,legacy` by default).
+//! `CAMI_JOIN_BENCH_LAYERS` sets the layer count (default 120000) and
+//! `CAMI_JOIN_BENCH_CATCH_UP` which catch-ups to time (`delta,legacy` by default).
 
 use std::time::Instant;
 
@@ -69,8 +69,8 @@ fn ms(t: Instant) -> f64 {
 #[test]
 #[ignore = "timing: run in release with --ignored --nocapture"]
 fn join_timings() {
-    let layers: usize = std::env::var("FIGCRAFT_JOIN_BENCH_LAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(120_000);
-    let which = std::env::var("FIGCRAFT_JOIN_BENCH_CATCH_UP").unwrap_or_else(|_| "delta,legacy".into());
+    let layers: usize = std::env::var("CAMI_JOIN_BENCH_LAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(120_000);
+    let which = std::env::var("CAMI_JOIN_BENCH_CATCH_UP").unwrap_or_else(|_| "delta,legacy".into());
     let doc = big_doc(layers);
     println!("{} layers", doc.node_count());
     let mut server = Server::new(doc, "", Limits::default());
@@ -85,7 +85,7 @@ fn join_timings() {
         let client_ms = ms(t);
         drop(client);
         let (mut s, script) = session();
-        s.execute("collab.join", &json!({"link": "figcraft://join?host=a:1&file=f&token=t"})).unwrap();
+        s.execute("collab.join", &json!({"link": "cami://join?host=a:1&file=f&token=t"})).unwrap();
         push(&script, vec![Event::Welcome { info: info(Role::Guest, id), peers: vec![] }, Event::Sync(w)]);
         let t = Instant::now();
         s.live_poll();

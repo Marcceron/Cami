@@ -17,7 +17,7 @@ use std::collections::{BTreeSet, VecDeque};
 use crate::FigApp;
 
 /// A square Motion button: the hover wash while the pointer is on it (or while it is on), then one
-/// of the editor's own icons — FigCraft draws them in code, so a control never falls back to a
+/// of the editor's own icons — Cami draws them in code, so a control never falls back to a
 /// placeholder square. Returns the click response.
 pub(crate) fn icon_button(
     ui: &mut egui::Ui,

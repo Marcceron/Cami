@@ -1707,7 +1707,7 @@ fn handle_method(app: &mut FigApp, ctx: &Context, method: &str, p: &Value) -> Re
         }
         "window.list" => Ok(crate::windows::list(app)),
         "window.focus" => crate::windows::focus(app, ctx, p.get("id").and_then(Value::as_u64).ok_or("`id` required")?),
-        // The folders this request may open from and save to (`figcraft-cli mcp`'s `agent_folders`).
+        // The folders this request may open from and save to (`cami-cli mcp`'s `agent_folders`).
         #[cfg(not(target_arch = "wasm32"))]
         "agent.folders" => Ok(figcraft_engine::file_access::folders_answer(figcraft_engine::file_access::current().as_deref())),
         "ui.inspect" => {

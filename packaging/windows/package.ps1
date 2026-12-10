@@ -7,7 +7,7 @@
     figcraft-<version>-windows-<arch>.msi            per-machine installer (WiX v5)
     figcraft-<version>-windows-<arch>-portable.zip   figcraft.exe (+ figcraft-cli.exe) and the licences
 
-  figcraft-cli.exe is built and shipped once apps/figcraft-cli exists in the workspace.
+  figcraft-cli.exe is built and shipped once apps/cami-cli exists in the workspace.
 
   The binaries link the C runtime statically (+crt-static), so neither the MSI nor the portable
   zip needs the Visual C++ redistributable. Signing is delegated to sign.ps1 (skipped with a
@@ -62,7 +62,7 @@ if (-not $Nightly) {
   if (-not $env:FIGCRAFT_BUILD_DATE) { $env:FIGCRAFT_BUILD_DATE = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd') }
 }
 
-# The headless CLI ships next to the app once apps/figcraft-cli exists.
+# The headless CLI ships next to the app once apps/cami-cli exists.
 $HasCli = Test-Path (Join-Path $Root 'apps\figcraft-cli\Cargo.toml')
 $Bins = @('figcraft'); if ($HasCli) { $Bins += 'figcraft-cli' }
 

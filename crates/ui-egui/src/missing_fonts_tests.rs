@@ -33,7 +33,7 @@ fn opening_a_file_lists_its_missing_fonts_and_not_the_installed_ones() {
         return;
     }
     let installed = figcraft_text::family_names().into_iter().next();
-    let mut families = vec!["FigCraft Missing UI"];
+    let mut families = vec!["Cami Missing UI"];
     families.extend(installed.as_deref());
     let path = saved("open", &families);
     let mut u = Ui::new(Session::new());
@@ -46,7 +46,7 @@ fn opening_a_file_lists_its_missing_fonts_and_not_the_installed_ones() {
     u.app.run_user("file.open", json!({"path": path}));
     std::fs::remove_file(&path).unwrap();
     u.frame(vec![]);
-    assert_eq!(listed(&u), json!({"families": [{"family": "FigCraft Missing UI", "layers": 2, "source": null}], "indexing": false, "consent": null}));
+    assert_eq!(listed(&u), json!({"families": [{"family": "Cami Missing UI", "layers": 2, "source": null}], "indexing": false, "consent": null}));
     u.frame(vec![]);
     let shown = u.frame_output(vec![]).shapes;
     assert!(crate::import_report_tests::shown_texts(shown).iter().any(|t| t == "2 text layers"));
@@ -82,7 +82,7 @@ fn it_waits_for_the_import_report_to_close() {
         eprintln!("skipped: system fonts opted out");
         return;
     }
-    let path = saved("report", &["FigCraft Missing Report"]);
+    let path = saved("report", &["Cami Missing Report"]);
     let mut u = Ui::new(Session::new());
     u.app.run_user("file.open", json!({"path": path}));
     std::fs::remove_file(&path).unwrap();
@@ -94,7 +94,7 @@ fn it_waits_for_the_import_report_to_close() {
     assert_eq!(listed(&u), Value::Null, "the import report comes first");
     u.app.ui.import_report = None;
     u.frame(vec![]);
-    assert_eq!(listed(&u)["families"][0]["family"], "FigCraft Missing Report");
+    assert_eq!(listed(&u)["families"][0]["family"], "Cami Missing Report");
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn text_menu_shows_the_window_for_the_file_in_front_even_with_nothing_missing() 
 #[test]
 fn asked_for_before_the_fonts_are_indexed_it_lists_them_once_they_are() {
     assert!(fonts_indexed());
-    let path = saved("indexing", &["FigCraft Missing Indexing"]);
+    let path = saved("indexing", &["Cami Missing Indexing"]);
     let mut u = Ui::new(Session::new());
     u.app.run("file.open", json!({"path": path}));
     std::fs::remove_file(&path).unwrap();
@@ -125,20 +125,20 @@ fn asked_for_before_the_fonts_are_indexed_it_lists_them_once_they_are() {
     u.frame(vec![]);
     assert_eq!(
         listed(&u),
-        json!({"families": [{"family": "FigCraft Missing Indexing", "layers": 2, "source": null}], "indexing": false, "consent": null})
+        json!({"families": [{"family": "Cami Missing Indexing", "layers": 2, "source": null}], "indexing": false, "consent": null})
     );
 }
 
 #[test]
 fn placing_images_or_clearing_recents_does_not_bring_it_back() {
     assert!(fonts_indexed());
-    let path = saved("place", &["FigCraft Missing Place"]);
+    let path = saved("place", &["Cami Missing Place"]);
     let svg = std::env::temp_dir().join(format!("figcraft-missing-fonts-place-{}.svg", std::process::id()));
     std::fs::write(&svg, r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"#).unwrap();
     let mut u = Ui::new(Session::new());
     u.app.run_user("file.open", json!({"path": path}));
     u.frame(vec![]);
-    assert_eq!(listed(&u)["families"][0]["family"], "FigCraft Missing Place");
+    assert_eq!(listed(&u)["families"][0]["family"], "Cami Missing Place");
     u.app.ui.missing_fonts = None;
     // A placed SVG, the same file opened again (it only comes to the front), Clear recent.
     assert!(u.app.run_user("file.import", json!({"path": svg.to_string_lossy()})).is_some());
@@ -173,14 +173,14 @@ fn a_family_the_font_store_has_offers_download_and_asks_before_any_download() {
         eprintln!("skipped: these fonts are installed");
         return;
     };
-    let path = saved("download", &["FigCraft Missing Download", store]);
+    let path = saved("download", &["Cami Missing Download", store]);
     let mut u = Ui::new(Session::new());
     u.app.run_user("file.open", json!({"path": path}));
     std::fs::remove_file(&path).unwrap();
     u.frame(vec![]);
     assert_eq!(
         listed(&u)["families"],
-        json!([{"family": "FigCraft Missing Download", "layers": 2, "source": null}, {"family": store, "layers": 1, "source": "Google Fonts"}])
+        json!([{"family": "Cami Missing Download", "layers": 2, "source": null}, {"family": store, "layers": 1, "source": "Google Fonts"}])
     );
     let shown = crate::import_report_tests::shown_texts(u.frame_output(vec![]).shapes);
     assert_eq!(shown.iter().filter(|t| *t == "Download").count(), 1, "only the family the store has: {shown:?}");
@@ -205,9 +205,9 @@ fn picking_a_font_the_store_has_opens_the_window_on_its_download() {
         return;
     };
     let mut u = Ui::new(Session::new());
-    u.app.run("text.create", json!({"text": "Hamburgefonstiv", "props": {"fontFamily": "FigCraft Missing Pick"}}));
+    u.app.run("text.create", json!({"text": "Hamburgefonstiv", "props": {"fontFamily": "Cami Missing Pick"}}));
     // A family the store doesn't have, or one that is installed, opens nothing.
-    crate::missing_fonts::fetch(&mut u.app, "FigCraft Missing Pick");
+    crate::missing_fonts::fetch(&mut u.app, "Cami Missing Pick");
     if let Some(installed) = figcraft_text::family_names().first() {
         crate::missing_fonts::fetch(&mut u.app, installed);
     }
@@ -261,7 +261,7 @@ fn opened_with_record(name: &str, family: &str, style: &str, record: figcraft_do
 #[test]
 fn a_font_installed_in_another_version_than_the_file_was_saved_with_is_listed() {
     let Some((family, style, _)) = identified_font() else { return };
-    let record = figcraft_doc::FontRecord { version: Some("FigCraft test version".into()), ..figcraft_doc::FontRecord::named(&family, &style) };
+    let record = figcraft_doc::FontRecord { version: Some("Cami test version".into()), ..figcraft_doc::FontRecord::named(&family, &style) };
     // Nothing is missing, but opening the file still shows the window.
     let (listing, shown) = opened_with_record("versions", &family, &style, record);
     assert_eq!(listing["families"], json!([]));
@@ -276,10 +276,10 @@ fn another_face_of_the_same_version_shows_its_postscript_names() {
     let Some((family, style, here)) = identified_font() else { return };
     let record = figcraft_doc::FontRecord {
         version: here.version.clone(),
-        postscript: Some("FigCraftTest-Other".into()),
+        postscript: Some("CamiTest-Other".into()),
         ..figcraft_doc::FontRecord::named(&family, &style)
     };
     let (_, shown) = opened_with_record("faces", &family, &style, record);
     let here_ps = here.postscript.unwrap();
-    assert!(shown.iter().any(|t| t.contains("FigCraftTest-Other") && t.contains(&here_ps)), "{shown:?}");
+    assert!(shown.iter().any(|t| t.contains("CamiTest-Other") && t.contains(&here_ps)), "{shown:?}");
 }

@@ -241,7 +241,7 @@ fn report_components(icons: usize, instances: usize) {
 #[test]
 #[ignore = "benchmark: cargo xtask bench"]
 fn perf_ui_frames() {
-    let sizes: Vec<usize> = std::env::var("FIGCRAFT_BENCH_LAYERS")
+    let sizes: Vec<usize> = std::env::var("CAMI_BENCH_LAYERS")
         .ok()
         .map(|s| s.split(',').filter_map(|v| v.trim().parse().ok()).collect())
         .unwrap_or_else(|| vec![1000, 10_000]);

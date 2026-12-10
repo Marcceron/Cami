@@ -4,7 +4,7 @@
 #   $DIST/figcraft-<version>-freebsd-<arch>.tar.gz   (arch: x86_64 or aarch64) a /usr/local-style tree:
 #       figcraft-<version>-freebsd-<arch>/{bin, share/applications, share/icons, share/mime,
 #       share/metainfo, share/doc/figcraft}
-#   bin/ holds figcraft, plus figcraft-cli once apps/figcraft-cli exists.
+#   bin/ holds figcraft, plus figcraft-cli once apps/cami-cli exists.
 #
 # Install by copying the tree's contents into /usr/local:
 #   tar -xzf figcraft-<version>-freebsd-<arch>.tar.gz --strip-components 1 -C /usr/local
@@ -74,7 +74,7 @@ HOST_TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"
 if [[ "$SKIP_BUILD" = 0 ]]; then
   (cd "$ROOT" && cargo build --release --locked ${CARGO_BUILD_TARGET:+--target "$CARGO_BUILD_TARGET"} "${CARGO_PKGS[@]}")
   if [[ "$HAS_CLI" = 1 ]]; then
-    (cd "$ROOT" && cargo build --release --locked --target "$HOST_TRIPLE" -p figcraft-cli --example man-and-completions)
+    (cd "$ROOT" && cargo build --release --locked --target "$HOST_TRIPLE" -p cami-cli --example man-and-completions)
   fi
 fi
 WORK="$CARGO_TARGET_DIR/freebsd-package"
@@ -133,7 +133,7 @@ if [[ "$HAS_CLI" = 1 ]]; then
   CLI_DOCS="$CARGO_TARGET_DIR/$HOST_TRIPLE/release/examples/man-and-completions"
   [[ "$DRY_RUN" = 0 ]] || CLI_DOCS="$BIN/examples/man-and-completions"
   if [[ ! -x "$CLI_DOCS" ]]; then
-    echo "error: $CLI_DOCS is not built (cargo build --release --target $HOST_TRIPLE -p figcraft-cli --example man-and-completions)" >&2
+    echo "error: $CLI_DOCS is not built (cargo build --release --target $HOST_TRIPLE -p cami-cli --example man-and-completions)" >&2
     exit 1
   fi
   "$CLI_DOCS" "$WORK/cli-docs"

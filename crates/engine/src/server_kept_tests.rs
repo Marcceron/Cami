@@ -21,7 +21,7 @@ fn joined() -> (Session, Arc<Mutex<Script>>, Server, u32) {
     let ClientMsg::Hello(h) = Client::hello("f", "", "Me", "") else { panic!("no hello") };
     let (me, outs) = server.join(h).unwrap();
     let Some(Outgoing::To(_, w)) = outs.into_iter().find(|o| matches!(o, Outgoing::To(_, ServerMsg::Welcome { .. }))) else { panic!("no welcome") };
-    s.execute("collab.join", &json!({"link": "figcraft://join?host=a:1&file=f&token=t"})).unwrap();
+    s.execute("collab.join", &json!({"link": "cami://join?host=a:1&file=f&token=t"})).unwrap();
     push(&script, vec![Event::Welcome { info: info(Role::Guest, me), peers: vec![peer(1, "Hana")] }, Event::Sync(w)]);
     s.live_poll();
     assert_eq!(s.doc().unwrap().name, "Team file");

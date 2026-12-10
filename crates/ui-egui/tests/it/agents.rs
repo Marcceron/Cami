@@ -78,7 +78,7 @@ impl Drop for Forwarding {
 #[test]
 fn the_launchers_switch_turns_the_agents_channel_on_and_off() {
     let dir = folder("switch");
-    let agent_folder = dir.join("Agents").join("FigCraft");
+    let agent_folder = dir.join("Agents").join("Cami");
     let handed = Arc::new(Handed::default());
     let to_app = handed.clone();
     let forward = Box::new(move |requests, folders| -> Option<Box<dyn std::any::Any>> {
@@ -87,7 +87,7 @@ fn the_launchers_switch_turns_the_agents_channel_on_and_off() {
         Some(Box::new(Forwarding(to_app.clone())))
     });
     let (flip, switch) = Flip::new(false);
-    let mut agents = Agents::new(Some(dir.clone()), "FigCraft test".into(), switch, forward).with_default_folder(Some(agent_folder.clone()));
+    let mut agents = Agents::new(Some(dir.clone()), "Cami test".into(), switch, forward).with_default_folder(Some(agent_folder.clone()));
     let ctx = egui::Context::default();
     let host = WindowHost::of(&ctx);
     let settings = AgentSettings::default();
@@ -146,7 +146,7 @@ fn the_launchers_switch_turns_the_agents_channel_on_and_off() {
 fn without_the_flag_nothing_listens() {
     let dir = folder("no-flag");
     let forward = Box::new(|_, _| -> Option<Box<dyn std::any::Any>> { None });
-    let mut agents = Agents::new(Some(dir.clone()), "FigCraft test".into(), AgentSwitch::fixed(false, true), forward);
+    let mut agents = Agents::new(Some(dir.clone()), "Cami test".into(), AgentSwitch::fixed(false, true), forward);
     let ctx = egui::Context::default();
     agents.sync(&AgentSettings::default(), false, &[], &WindowHost::of(&ctx));
     assert!(agents.status().port.is_none());
@@ -162,7 +162,7 @@ fn without_the_flag_nothing_listens() {
 fn without_the_flag_the_persons_consent_lets_agents_in() {
     let dir = folder("no-flag-consent");
     let forward = Box::new(|_, _| -> Option<Box<dyn std::any::Any>> { None });
-    let mut agents = Agents::new(Some(dir.clone()), "FigCraft test".into(), AgentSwitch::fixed(false, false), forward);
+    let mut agents = Agents::new(Some(dir.clone()), "Cami test".into(), AgentSwitch::fixed(false, false), forward);
     let ctx = egui::Context::default();
     let host = WindowHost::of(&ctx);
     let settings = AgentSettings::default();
@@ -187,12 +187,12 @@ fn without_the_flag_the_persons_consent_lets_agents_in() {
 }
 
 // With the flag the launcher's switch alone decides: the app's own consent lets nothing in while
-// the launcher's list leaves FigCraft out.
+// the launcher's list leaves Cami out.
 #[test]
 fn with_the_flag_the_apps_own_consent_lets_nothing_in() {
     let dir = folder("flag-consent");
     let forward = Box::new(|_, _| -> Option<Box<dyn std::any::Any>> { None });
-    let mut agents = Agents::new(Some(dir.clone()), "FigCraft test".into(), AgentSwitch::fixed(true, false), forward);
+    let mut agents = Agents::new(Some(dir.clone()), "Cami test".into(), AgentSwitch::fixed(true, false), forward);
     let ctx = egui::Context::default();
     agents.sync(&AgentSettings::default(), true, &[], &WindowHost::of(&ctx));
     assert!(agents.status().port.is_none());

@@ -32,7 +32,7 @@ $cases = @(
   @('missing date', $good, $sha, '', $sha, ''),
   @('date differs from version', $good, $sha, '2026-11-25', $sha, ''),
   @('other commit checked out', $good, $sha, '2026-11-24', ('0' * 40), ''),
-  @('dirty tree', $good, $sha, '2026-11-24', $sha, ' M apps/figcraft/src/main.rs')
+  @('dirty tree', $good, $sha, '2026-11-24', $sha, ' M apps/cami/src/main.rs')
 )
 foreach ($case in $cases) {
   $refused = $false
