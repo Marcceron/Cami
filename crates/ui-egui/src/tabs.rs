@@ -177,6 +177,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
             let live = live_mark(app, d.uid);
             let lost = live_lost(app, d.uid);
             let dirty = d.is_dirty();
+            let saving = file_saving(app, d.uid);
             let logical = tab_rects[slot];
             let body_r = Rect::from_min_max(logical.min, pos2(logical.max.x - 32.0, logical.max.y));
             let close_r = Rect::from_min_max(body_r.right_top(), logical.max);
@@ -202,16 +203,20 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
             let label =
                 if lost { trf("{name}, disconnected from its live session", &[("name", name)]) } else { tab_label(name, branch_parent, live) };
             let label = crate::live::with_upload(label, upload.as_ref());
-            let resp = if live.is_some() || lost || branch_parent.is_some() || upload.is_some() { resp.on_hover_text(&label) } else { resp };
+            let label = if saving { trf("Saving {name}…", &[("name", name)]) } else { label };
+            let resp =
+                if saving || live.is_some() || lost || branch_parent.is_some() || upload.is_some() { resp.on_hover_text(&label) } else { resp };
             crate::a11y::tab(&resp, &label, active);
             let progress = open_progress(&opening, d.uid, now);
             let tab = TabPaint {
+                uid: d.uid,
                 name,
                 kind: d.doc.kind,
                 branch: d.branch_of.is_some(),
                 rects: [r, close_r],
                 width: w,
                 state: [active, resp.hovered(), cresp.hovered(), dirty],
+                saving,
                 live,
                 lost,
                 upload: upload.map(|(_, done)| done),
@@ -641,6 +646,7 @@ fn tab_label(name: &str, branch_of: Option<&str>, live: Option<bool>) -> String 
 
 /// What to draw for one document tab.
 struct TabPaint<'a> {
+    uid: u64,
     name: &'a str,
     kind: figcraft_doc::FileKind,
     branch: bool,
@@ -649,6 +655,7 @@ struct TabPaint<'a> {
     width: f32,
     /// [active, body hovered, close hovered, unsaved changes].
     state: [bool; 4],
+    saving: bool,
     /// In a live session: whether others get in.
     live: Option<bool>,
     /// Disconnected from its live session.
@@ -664,12 +671,14 @@ struct TabPaint<'a> {
 /// Draws a document tab: background, icon, name, live mark, unsaved dot and close button.
 fn paint_tab(ui: &Ui, t: &Tokens, tab: &TabPaint) {
     let TabPaint {
+        uid,
         name,
         kind,
         branch,
         rects: [r, close_r],
         width: w,
         state: [active, hovered, close_hovered, dirty],
+        saving,
         live,
         lost,
         upload,
@@ -688,12 +697,14 @@ fn paint_tab(ui: &Ui, t: &Tokens, tab: &TabPaint) {
     } else if hovered || close_hovered {
         painter.rect_filled(paint_r, CornerRadius::ZERO, t.hover.linear_multiply(progress));
     }
-    icons::paint(
-        &painter,
-        Rect::from_center_size(pos2(fx(paint_r.min.x + 17.0), paint_r.center().y), Vec2::splat(BAR_ICON)),
-        if branch { Icon::Branch } else { icons::file_mark(kind) },
-        crate::theme::ACCENT.linear_multiply(progress),
-    );
+    let icon_rect = Rect::from_center_size(pos2(fx(paint_r.min.x + 17.0), paint_r.center().y), Vec2::splat(BAR_ICON));
+    if saving {
+        egui::Spinner::new().size(14.0).color(crate::theme::ACCENT).paint_at(ui, icon_rect.shrink(3.0));
+        let response = ui.interact(icon_rect, ui.scope_id().with(("file_saving", uid)), Sense::hover());
+        crate::a11y::status(&response, &trf("Saving {name}…", &[("name", &name)]), tr("Writing the file to disk."));
+    } else {
+        icons::paint(&painter, icon_rect, if branch { Icon::Branch } else { icons::file_mark(kind) }, crate::theme::ACCENT.linear_multiply(progress));
+    }
     // The unsaved-changes dot follows the name on screen, whichever way the name reads: after its
     // right end, or mirrored before its left end.
     let shown = crate::bidi::paint_name_from(
@@ -1001,6 +1012,19 @@ pub fn resize_edges(ctx: &egui::Context) {
             }
         }
     });
+}
+
+/// Progress follows its document when the person switches tabs.
+pub(crate) fn file_saving(app: &FigApp, uid: u64) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        app.async_control.is_saving(uid) || app.ui.auto_saving.iter().any(|(u, _)| *u == uid)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (app, uid);
+        false
+    }
 }
 
 #[cfg(test)]

@@ -66,3 +66,18 @@ actualizaciones no copian tokens ni conceden permisos nuevos.
 Publica cada versión probada con su etiqueta y las notas de `cami/releases/`, adjuntando el
 DMG y su archivo de comprobación. Los borradores y las versiones preliminares no se ofrecen
 como actualizaciones estables.
+
+## Carpetas locales y guardado
+
+Home → Folders permite añadir carpetas reales o crear Cami en el Escritorio. Sus accesos
+se guardan en las preferencias; quitar uno conserva el contenido en disco. La vista muestra
+la ruta, permite copiarla y revelar la ubicación en Finder, crear subcarpetas y guardar
+archivos desde la carpeta elegida. El listado se lee en segundo plano.
+
+Los comandos `folder.list {path}`, `folder.add {path}`, `folder.remove {path}` y
+`folder.create {parent, name}` están disponibles también por MCP, sujetos a sus carpetas
+permitidas. `ui.inspect` informa `homeFolders` y `savingDocuments`.
+
+Los guardados nativos muestran una rueda en la pestaña del documento correspondiente,
+incluso al cambiar de pestaña. Guardar como utiliza el mismo trabajador de escritura;
+se confirma el resultado al terminar y se informa el error si no se completa.

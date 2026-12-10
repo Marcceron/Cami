@@ -84,3 +84,45 @@ fn save_chosen_again_by_a_confined_request_keeps_its_roots() {
     assert!(app.session.ds().unwrap().is_dirty(), "the confined Save didn't write outside its roots");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn save_as_progress_belongs_to_its_document_and_ends_after_completion() {
+    let dir = std::env::temp_dir().join(format!("cami-save-progress-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = FigApp::new(Session::new(), Box::new(NoServices));
+    let uid = app.session.ds().unwrap().uid;
+    let path = dir.join("new.figcraft");
+    assert!(crate::control_async::spawn_ui_save_to(&mut app, json!({"path": path})));
+    assert!(crate::tabs::file_saving(&app, uid), "Save As reports progress before its completion is polled");
+    app.session.execute("file.new", &json!({})).unwrap();
+    let other = app.session.ds().unwrap().uid;
+    assert!(!crate::tabs::file_saving(&app, other), "switching tabs doesn't put progress on the wrong file");
+    crate::control_async::finish_saves(&mut app);
+    assert!(!crate::tabs::file_saving(&app, uid));
+    assert!(path.is_file());
+    app.session.active = 0;
+    app.session.execute("shape.rectangle", &json!({})).unwrap();
+    app.save_in_background();
+    crate::control_async::finish_saves(&mut app);
+    assert!(!crate::tabs::file_saving(&app, uid));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_queued_save_as_keeps_its_chosen_location_when_another_tab_is_frontmost() {
+    let dir = std::env::temp_dir().join(format!("cami-save-as-queue-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = FigApp::new(Session::new(), Box::new(NoServices));
+    let first = dir.join("first.figcraft");
+    let second = dir.join("second.figcraft");
+    assert!(crate::control_async::spawn_ui_save_to(&mut app, json!({"path": first})));
+    app.session.execute("shape.rectangle", &json!({"width": 25})).unwrap();
+    assert!(crate::control_async::spawn_ui_save_to(&mut app, json!({"path": second})));
+    app.session.execute("file.new", &json!({})).unwrap();
+    let front = app.session.ds().unwrap().uid;
+    crate::control_async::finish_saves(&mut app);
+    assert!(first.is_file() && second.is_file());
+    assert_eq!(app.session.docs[0].path.as_deref(), second.to_str());
+    assert_eq!(app.session.ds().unwrap().uid, front);
+    let _ = std::fs::remove_dir_all(dir);
+}

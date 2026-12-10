@@ -840,6 +840,19 @@ pub fn stamp(path: impl AsRef<Path>) -> Result<Stamp> {
     Ok(Stamp { len: metadata.len(), modified: metadata.modified().ok(), identity })
 }
 
+/// Resolve an existing readable path, checking its destination as well as its spelling.
+pub fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf> {
+    let path = path.as_ref();
+    let resolved = std::fs::canonicalize(allow(path, Access::Read)?).map_err(io(path))?;
+    allow(resolved, Access::Read)
+}
+
+/// Create exactly one new folder, refusing an existing destination.
+pub fn create_dir(path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
+    std::fs::create_dir(allow(path, Access::Write)?).map_err(io(path))
+}
+
 /// Create folder `path` and the folders above it that are missing.
 pub fn create_dir_all(path: impl AsRef<Path>) -> Result<()> {
     let path = path.as_ref();

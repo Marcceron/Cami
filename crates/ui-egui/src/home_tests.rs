@@ -66,7 +66,7 @@ fn templates_tab(u: &mut Ui) -> Vec<Shape> {
 fn the_sidebar_has_recents_online_and_templates_and_no_placeholders() {
     let mut u = first_run();
     let s = shapes(&mut u);
-    assert!(has_text(&s, "Recents") && has_text(&s, "Online") && has_text(&s, "Templates"));
+    assert!(has_text(&s, "Recents") && has_text(&s, "Online") && has_text(&s, "Folders") && has_text(&s, "Templates"));
     assert!(!has_text(&s, "Drafts") && !has_text(&s, "Community"));
     u.ctx.enable_accesskit();
     u.frame(vec![]);
@@ -77,7 +77,9 @@ fn the_sidebar_has_recents_online_and_templates_and_no_placeholders() {
     let top = |label: &str| tab(label).bounds().unwrap().y0;
     assert!(top("Recents") < top("Online") && top("Online") < top("Templates"));
     // Each is clicked into, and `ui.inspect` and `ui.set {homeSection}` name them the same way.
-    for (label, section) in [("Online", Section::Online), ("Templates", Section::Templates), ("Recents", Section::Recents)] {
+    for (label, section) in
+        [("Online", Section::Online), ("Folders", Section::Folders), ("Templates", Section::Templates), ("Recents", Section::Recents)]
+    {
         let s = shapes(&mut u);
         click(&mut u, text_center(&s, label));
         assert_eq!(u.app.ui.home_view.section, section);

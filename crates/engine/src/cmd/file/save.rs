@@ -344,6 +344,11 @@ impl PreparedNativeSave {
         Ok(Self { snapshot, path, before, extra_stores, on_disk, gate: Arc::new(std::sync::Mutex::new(true)) })
     }
 
+    /// The document whose save is in progress.
+    pub fn uid(&self) -> u64 {
+        self.snapshot.uid
+    }
+
     /// Render the thumbnail and write the file atomically (any thread).
     pub fn write(self) -> Result<CompletedNativeSave> {
         let (doc_to_save, thumb) = self.snapshot.prepared(Some(&self.path));

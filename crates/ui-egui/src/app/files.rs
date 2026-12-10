@@ -34,6 +34,10 @@ impl FigApp {
                 app.toast(i18n::tr("Use the .figcraft or .fig extension."));
                 return;
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            if crate::control_async::spawn_ui_save_to(app, json!({"path": p.to_string_lossy()})) {
+                return;
+            }
             if let Some(r) = app.run("file.saveAs", json!({"path": p.to_string_lossy()})) {
                 dialogs::file_saved(app, &r);
             }

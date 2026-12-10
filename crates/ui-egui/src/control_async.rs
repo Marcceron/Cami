@@ -20,8 +20,8 @@ use crate::FigApp;
 use crate::control::{ControlReply, ControlRequest, in_document};
 
 enum DoneSave {
-    Control { id: Value, reply: Sender<ControlReply>, result: Result<CompletedNativeSave, String> },
-    Ui(Result<CompletedNativeSave, String>),
+    Control { uid: u64, id: Value, reply: Sender<ControlReply>, result: Result<CompletedNativeSave, String> },
+    Ui { uid: u64, result: Result<CompletedNativeSave, String> },
 }
 
 /// Completion channel for background saves that need a fast UI-thread commit once their disk write
@@ -30,20 +30,25 @@ pub(crate) struct AsyncControl {
     tx: Sender<DoneSave>,
     rx: Receiver<DoneSave>,
     in_flight: usize,
+    saving: Vec<u64>,
     /// The tabs Save was chosen in while a save was being written: each is saved in turn once
     /// that one is committed, whichever tab is in front by then, under the file access roots the
     /// choice was made in (an agent's shortcut keeps its own).
-    save_again: Vec<(u64, Option<Arc<Roots>>)>,
+    save_again: Vec<(u64, Option<Arc<Roots>>, Value)>,
 }
 
 impl Default for AsyncControl {
     fn default() -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
-        Self { tx, rx, in_flight: 0, save_again: Vec::new() }
+        Self { tx, rx, in_flight: 0, saving: Vec::new(), save_again: Vec::new() }
     }
 }
 
 impl AsyncControl {
+    pub(crate) fn is_saving(&self, uid: u64) -> bool {
+        self.saving.contains(&uid) || self.save_again.iter().any(|(u, _, _)| *u == uid)
+    }
+
     pub(crate) fn has_in_flight(&self) -> bool {
         self.in_flight > 0
     }
@@ -72,25 +77,47 @@ pub(crate) fn finish_saves(app: &mut FigApp) {
 /// Commit one finished save on the UI thread and answer whoever asked for it.
 fn finish(app: &mut FigApp, done: DoneSave) {
     app.async_control.in_flight = app.async_control.in_flight.saturating_sub(1);
+    let uid = match &done {
+        DoneSave::Control { uid, .. } | DoneSave::Ui { uid, .. } => *uid,
+    };
+    app.async_control.saving.retain(|u| *u != uid);
     match done {
-        DoneSave::Control { id, reply, result } => {
-            let res = result.map(|saved| saved.commit(&mut app.session));
+        DoneSave::Control { id, reply, result, .. } => {
+            let res = result.map(|saved| {
+                let result = saved.commit(&mut app.session);
+                app.ui.home_view.folders.invalidate();
+                result
+            });
             let _ = reply.send(ControlReply { id, result: res });
         }
-        DoneSave::Ui(Ok(saved)) => {
+        DoneSave::Ui { result: Ok(saved), .. } => {
             let r = saved.commit(&mut app.session);
-            app.toast_saved(&r);
+            app.ui.home_view.folders.invalidate();
+            crate::dialogs::file_saved(app, &r);
         }
-        DoneSave::Ui(Err(err)) => app.show_error(err),
+        DoneSave::Ui { result: Err(err), .. } => app.show_error(err),
     }
     while !app.async_control.has_in_flight() && !app.async_control.save_again.is_empty() {
-        let (uid, roots) = app.async_control.save_again.remove(0);
+        let (uid, roots, params) = app.async_control.save_again.remove(0);
         let Some(i) = app.session.docs.iter().position(|d| d.uid == uid) else { continue };
         let front = std::mem::replace(&mut app.session.active, i);
-        figcraft_engine::file_access::confined(roots.as_ref(), || app.save_in_background());
+        figcraft_engine::file_access::confined(roots.as_ref(), || resume_save(app, params));
         if front < app.session.docs.len() {
             app.session.active = front;
         }
+    }
+}
+
+fn resume_save(app: &mut FigApp, params: Value) {
+    if spawn_ui_save_to(app, params.clone()) {
+        return;
+    }
+    if params.get("path").is_some() {
+        if let Some(result) = app.run("file.saveAs", params) {
+            crate::dialogs::file_saved(app, &result);
+        }
+    } else {
+        app.save();
     }
 }
 
@@ -113,25 +140,32 @@ fn write(prepared: PreparedNativeSave, roots: Option<&Arc<Roots>>) -> Result<Com
 /// (either spawned or failed with an error toast), or `false` to fall back to synchronous save /
 /// Save As dialog.
 pub(crate) fn spawn_ui_save(app: &mut FigApp) -> bool {
+    spawn_ui_save_to(app, json!({}))
+}
+
+pub(crate) fn spawn_ui_save_to(app: &mut FigApp, params: Value) -> bool {
     if app.async_control.has_in_flight() {
         if let Ok(uid) = app.session.ds().map(|d| d.uid) {
             let roots = figcraft_engine::file_access::current();
-            let same = |(u, r): &(u64, Option<Arc<Roots>>)| *u == uid && r.as_ref().map(Arc::as_ptr) == roots.as_ref().map(Arc::as_ptr);
+            let same = |(u, r, p): &(u64, Option<Arc<Roots>>, Value)| {
+                *u == uid && r.as_ref().map(Arc::as_ptr) == roots.as_ref().map(Arc::as_ptr) && *p == params
+            };
             if !app.async_control.save_again.iter().any(same) {
-                app.async_control.save_again.push((uid, roots));
+                app.async_control.save_again.push((uid, roots, params));
             }
         }
         return true;
     }
     // The worker writes under the roots this frame runs in (a shortcut an agent sent keeps its own).
     let roots = figcraft_engine::file_access::current().or_else(|| app.automation_roots.clone());
-    let prepared = figcraft_engine::file_access::confined(roots.as_ref(), || PreparedNativeSave::prepare(&mut app.session, &json!({})));
+    let prepared = figcraft_engine::file_access::confined(roots.as_ref(), || PreparedNativeSave::prepare(&mut app.session, &params));
     match prepared {
         Ok(Some(prepared)) => {
+            let uid = prepared.uid();
             let tx = app.async_control.tx.clone();
             let repaint = app.ui_context.clone();
             let spawned = std::thread::Builder::new().name("figcraft-save".into()).stack_size(figcraft_render::RENDER_STACK).spawn(move || {
-                let _ = tx.send(DoneSave::Ui(write(prepared, roots.as_ref())));
+                let _ = tx.send(DoneSave::Ui { uid, result: write(prepared, roots.as_ref()) });
                 if let Some(ctx) = repaint {
                     ctx.request_repaint();
                 }
@@ -139,6 +173,7 @@ pub(crate) fn spawn_ui_save(app: &mut FigApp) -> bool {
             match spawned {
                 Ok(_) => {
                     app.async_control.in_flight += 1;
+                    app.async_control.saving.push(uid);
                     true
                 }
                 Err(_) => false,
@@ -220,6 +255,7 @@ fn dispatch_save(app: &mut FigApp, ctx: &Context, r: ControlRequest) -> Option<C
     });
     match prepared {
         Ok(Some(prepared)) => {
+            let uid = prepared.uid();
             let tx = app.async_control.tx.clone();
             let id = r.id;
             let reply = r.reply;
@@ -227,12 +263,13 @@ fn dispatch_save(app: &mut FigApp, ctx: &Context, r: ControlRequest) -> Option<C
             let reply_bg = reply.clone();
             let repaint = ctx.clone();
             let spawned = std::thread::Builder::new().name("figcraft-mcp-save".into()).stack_size(figcraft_render::RENDER_STACK).spawn(move || {
-                let _ = tx.send(DoneSave::Control { id: id_bg, reply: reply_bg, result: write(prepared, roots.as_ref()) });
+                let _ = tx.send(DoneSave::Control { uid, id: id_bg, reply: reply_bg, result: write(prepared, roots.as_ref()) });
                 repaint.request_repaint();
             });
             match spawned {
                 Ok(_) => {
                     app.async_control.in_flight += 1;
+                    app.async_control.saving.push(uid);
                     None
                 }
                 Err(err) => {
@@ -245,6 +282,40 @@ fn dispatch_save(app: &mut FigApp, ctx: &Context, r: ControlRequest) -> Option<C
         Err(err) => {
             let _ = r.reply.send(ControlReply { id: r.id, result: Err(err) });
             None
+        }
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+    #[test]
+    fn a_failed_worker_stops_progress_and_reports_the_error() {
+        let mut app = FigApp::new(figcraft_engine::Session::new(), Box::new(crate::NoServices));
+        let uid = app.session.ds().unwrap().uid;
+        app.async_control.in_flight = 1;
+        app.async_control.saving.push(uid);
+        assert!(app.async_control.is_saving(uid));
+        app.async_control.tx.send(DoneSave::Ui { uid, result: Err("disk write failed".into()) }).unwrap();
+        poll(&mut app, &Context::default());
+        assert!(!app.async_control.is_saving(uid));
+        assert!(!app.async_control.has_in_flight());
+        assert!(app.ui.last_error.is_some());
+        assert!(app.session.ds().unwrap().path.is_none(), "a failed save cannot claim a new file location");
+    }
+    #[test]
+    fn an_in_progress_save_has_an_accessible_status_in_its_tab_and_on_home() {
+        let mut u = crate::layers_drag_tests::Ui::new(figcraft_engine::Session::new());
+        let uid = u.app.session.ds().unwrap().uid;
+        u.app.async_control.in_flight = 1;
+        u.app.async_control.saving.push(uid);
+        u.ctx.enable_accesskit();
+        for home in [false, true] {
+            u.app.ui.home = home;
+            let output = u.frame_output(vec![]);
+            let tree = output.platform_output.accesskit_update.unwrap();
+            assert!(tree.nodes.iter().any(|(_, n)| n.role() == egui::accesskit::Role::Status && n.label().is_some_and(|s| s.starts_with("Saving "))));
+            assert!(u.app.inspect()["savingDocuments"].as_array().unwrap().iter().any(|id| id.as_u64() == Some(uid)));
         }
     }
 }

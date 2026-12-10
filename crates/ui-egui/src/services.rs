@@ -1,4 +1,4 @@
-use super::{Arc, FigApp, Future, PathBuf, Pin, Session, Value, Wake, i18n, json};
+use super::{Arc, FigApp, Future, Path, PathBuf, Pin, Session, Value, Wake, i18n, json};
 use figcraft_engine::cmd::file::FileSnapshot;
 
 pub const MAX_CLIPBOARD_PNG_BYTES: usize = 256 * 1024 * 1024;
@@ -42,6 +42,12 @@ pub trait Services {
     /// inside one (the browser's host mode): a Save of that document keeps this name instead of
     /// the document's own. Any other tab has none, so it never goes out under the host's file.
     fn host_file(&self, _doc: u64) -> Option<String> {
+        None
+    }
+    /// Select the initial location for the next native file dialog.
+    fn set_file_dialog_folder(&mut self, _folder: &Path) {}
+    /// The person’s Desktop, when the native platform has one.
+    fn desktop_folder(&self) -> Option<PathBuf> {
         None
     }
     /// A folder to write several files into.

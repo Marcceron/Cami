@@ -2557,3 +2557,53 @@ name = "English"
 "Save your work and close Cami before replacing the application. Your documents and preferences stay on your Mac." = "Save your work and close Cami before replacing the application. Your documents and preferences stay on your Mac."
 "Dual-licensed MIT OR Apache-2.0." = "Dual-licensed MIT OR Apache-2.0."
 "Cami is an independent design and prototyping app. Original project credits are included in NOTICE." = "Cami is an independent design and prototyping app. Original project credits are included in NOTICE."
+
+"Folders" = "Folders"
+
+"Couldn't read this folder." = "Couldn't read this folder."
+
+"Choose folder" = "Choose folder"
+
+"Local folders are available in the desktop app." = "Local folders are available in the desktop app."
+
+"Add existing folder" = "Add existing folder"
+
+"Use Cami folder on Desktop" = "Use Cami folder on Desktop"
+
+"Choose a folder or create Cami on your Desktop. Files stay in their real locations." = "Choose a folder or create Cami on your Desktop. Files stay in their real locations."
+
+"Remove from Cami" = "Remove from Cami"
+
+"All folders" = "All folders"
+
+"Parent folder" = "Parent folder"
+
+"Refresh" = "Refresh"
+
+"Copy location" = "Copy location"
+
+"New folder" = "New folder"
+
+"New design file here" = "New design file here"
+
+"Save current file here" = "Save current file here"
+
+"Search this folder" = "Search this folder"
+
+"Reading folder…" = "Reading folder…"
+
+"No files or folders to show." = "No files or folders to show."
+
+"Folder name" = "Folder name"
+
+"Create folder" = "Create folder"
+
+"Writing the file to disk." = "Writing the file to disk."
+
+"List local folder" = "List local folder"
+
+"Remember local folder" = "Remember local folder"
+
+"Forget local folder" = "Forget local folder"
+
+"Create local folder" = "Create local folder"

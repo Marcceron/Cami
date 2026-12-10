@@ -8,6 +8,7 @@ pub mod create;
 pub mod edit;
 pub mod facilitate;
 pub mod file;
+pub mod folders;
 pub mod image;
 pub mod layout;
 pub mod library;
@@ -85,6 +86,7 @@ fn registry() -> &'static Registry {
         list.extend(section::specs());
         list.extend(layout::specs());
         list.extend(file::specs());
+        list.extend(folders::specs());
         list.extend(page::specs());
         list.extend(view::specs());
         list.extend(crate::keymap::specs());

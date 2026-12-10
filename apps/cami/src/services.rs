@@ -741,6 +741,14 @@ impl Services for Desktop {
         let pick = picked(dialog.save_file());
         remembering(self.last_folder.clone(), pick, false)
     }
+    fn set_file_dialog_folder(&mut self, folder: &Path) {
+        if let Ok(mut last) = self.last_folder.lock() {
+            *last = Some(folder.to_path_buf());
+        }
+    }
+    fn desktop_folder(&self) -> Option<PathBuf> {
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| PathBuf::from(h).join("Desktop")).filter(|p| p.is_dir())
+    }
     fn pick_folder(&mut self, title: &str) -> DialogFuture {
         let pick = picked(self.dialog_in_last_folder(title).pick_folder());
         remembering(self.last_folder.clone(), pick, true)

@@ -15,6 +15,7 @@ use crate::i18n::{tr, tr_noop};
 use crate::icons::{self, Icon};
 use crate::theme::{ACCENT, Tokens, regular, semibold};
 use crate::widgets;
+pub mod folders;
 pub mod home_recents;
 pub mod online;
 pub mod server_files;
@@ -25,14 +26,16 @@ pub enum Section {
     #[default]
     Recents,
     Online,
+    Folders,
     Templates,
 }
 
 impl Section {
     /// The sidebar, top to bottom.
-    const ALL: [(Section, Icon, &str); 3] = [
+    const ALL: [(Section, Icon, &str); 4] = [
         (Section::Recents, Icon::Home, tr_noop("Recents")),
         (Section::Online, Icon::Online, tr_noop("Online")),
+        (Section::Folders, Icon::Folder, tr_noop("Folders")),
         (Section::Templates, Icon::Assets, tr_noop("Templates")),
     ];
 
@@ -41,6 +44,7 @@ impl Section {
         match self {
             Section::Recents => "recents",
             Section::Online => "online",
+            Section::Folders => "folders",
             Section::Templates => "templates",
         }
     }
@@ -61,6 +65,7 @@ pub struct Home {
     pub kind: Option<Kind>,
     /// The recent files: what is known about each, and the selection.
     pub recents: crate::home_recents::Recents,
+    pub folders: folders::Browser,
 }
 
 const SIDEBAR: f32 = 240.0;
@@ -162,8 +167,9 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
         let border_x = if rtl { side.left() } else { side.right() };
         ui.painter().line_segment([pos2(border_x, side.top()), pos2(border_x, side.bottom())], Stroke::new(1.0, t.border));
         sidebar(app, ui, &t, side);
-        let main =
+        let mut main =
             if rtl { Rect::from_min_max(rect.min, pos2(side.min.x, rect.max.y)) } else { Rect::from_min_max(pos2(side.max.x, rect.min.y), rect.max) };
+        saving_status(app, ui, &mut main);
         if app.ui.home_view.file_query.trim().is_empty() && app.ui.home_view.section == Section::Online {
             // Your online files lay themselves out in the area (and scroll their own list).
             let area = main.shrink2(vec2(40.0, 24.0));
@@ -180,6 +186,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
                         if app.ui.home_view.file_query.trim().is_empty() {
                             match app.ui.home_view.section {
                                 Section::Templates => templates(app, ui, &t),
+                                Section::Folders => folders::show(app, ui, &t),
                                 _ => recents(app, ui, &t),
                             }
                         } else {
@@ -193,6 +200,29 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     });
     // The whole window is the drop target, not only the canvas.
     crate::drop_overlay(ui.ctx(), ui.ctx().content_rect(), tr("Drop to open"));
+}
+
+/// Home keeps save feedback visible even when the document's tab is not in view.
+fn saving_status(app: &FigApp, ui: &mut Ui, main: &mut Rect) {
+    let saving: Vec<_> = app.session.docs.iter().filter(|d| crate::tabs::file_saving(app, d.uid)).map(|d| (d.uid, d.doc.name.clone())).collect();
+    if saving.is_empty() {
+        return;
+    }
+    let height = 24.0 * saving.len() as f32 + 16.0;
+    let area = Rect::from_min_max(main.min + vec2(40.0, 12.0), pos2(main.max.x - 40.0, main.min.y + height));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+        for (uid, name) in saving {
+            ui.push_id(("home_saving", uid), |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new().size(14.0));
+                    let message = crate::i18n::trf("Saving {name}…", &[("name", &name)]);
+                    let label = ui.add(egui::Label::new(&message).truncate()).on_hover_text(&message);
+                    a11y::status(&label, &message, tr("Writing the file to disk."));
+                });
+            });
+        }
+    });
+    main.min.y += height;
 }
 
 /// Files dropped on the home screen: each one the app opens becomes a document of its own (the

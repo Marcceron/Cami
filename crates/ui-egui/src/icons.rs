@@ -75,6 +75,7 @@ icons! {
     Crop,
     Boolean,
     Page,
+    Folder,
     Check,
     Close,
     /// Window buttons: minimise, maximise, restore.
