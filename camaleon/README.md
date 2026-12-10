@@ -111,6 +111,21 @@ de forma explícita y los turnos reanudados conservan el razonamiento elegido. N
 modelo inferior automáticamente ante un error de acceso; el error de la cuenta se muestra sin
 el JSON ni los eventos duplicados.
 
+Para MCP externo en Codex, registra directamente el punto de entrada de la app instalada:
+
+```sh
+codex mcp add camaleon -- "/Applications/FigCraft Camaleón.app/Contents/MacOS/figcraft-codex-mcp"
+```
+
+Desde 0.23.1, este punto de entrada usa `--when-closed launch` por defecto: una llamada puede
+abrir la misma app y conectarse a su ventana. Sigue requiriendo el permiso inicial de agentes;
+no activa permisos ni cambia las carpetas autorizadas. Si el cliente necesita otro comportamiento,
+puede pasar explícitamente `--when-closed error`. Después de cambiar una configuración en Codex,
+reinicia su servidor MCP para que lea la entrada nueva. Las conexiones ya iniciadas no se cambian
+por editar el archivo de configuración.
+
+La prueba de argumentos del punto de entrada se ejecuta con `sh camaleon/mcp-test.sh`.
+
 El paquete incluye su propio `figcraft-cli` y el punto de entrada estable
 `Contents/MacOS/figcraft-codex-mcp`. Este último lee el perfil de Camaleón del paquete y las
 carpetas que la persona autorizó en Preferences → AI agents. No guarda puertos ni copia tokens,
