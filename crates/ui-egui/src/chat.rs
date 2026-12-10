@@ -15,7 +15,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use egui::{Align, CornerRadius, Layout, Margin, RichText, Sense, Stroke, Ui, pos2, vec2};
 use figcraft_agent::bridge::{self, Bridge};
 use figcraft_agent::cli::Status as CliStatus;
-use figcraft_agent::config::Reasoning;
+use figcraft_agent::config::{CODEX_DEFAULT_MODEL, Reasoning};
 use figcraft_agent::{AGENT_NAME, AgentsFile, ApiKind, ChatEvent, PRESETS, Provider, SUBSCRIPTIONS, Usage, Worker};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1756,6 +1756,9 @@ impl Chat {
 
     /// The connection and model in use; its menu switches either.
     fn model_chip(&mut self, ui: &mut Ui, t: &Tokens, action: &mut Option<Action>) {
+        if self.fetching.is_none() && self.error.is_none() && self.agents.active().is_some_and(|p| p.kind == ApiKind::Codex && p.models.is_empty()) {
+            self.fetch_models(ui.ctx());
+        }
         let Some(p) = self.agents.active().filter(|p| p.ready()) else {
             let resp = pill(ui, t, tr("Connect a model"), false);
             a11y::named_button(&resp, tr("Connect a model"));
@@ -1774,6 +1777,7 @@ impl Chat {
         let resp = resp.on_hover_text(&full);
         let models = p.models.clone();
         let current = p.model.clone();
+        let default_selected = current.is_empty() || p.kind == ApiKind::Codex && current == CODEX_DEFAULT_MODEL;
         let cli = p.kind.is_cli();
         let others: Vec<(usize, String)> = self
             .agents
@@ -1785,7 +1789,7 @@ impl Chat {
             .collect();
         crate::right::menu_popup(&resp).show(|ui| {
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                if cli && crate::right::menu_item(ui, &check_mark(current.is_empty(), tr("Default model")), "") {
+                if cli && crate::right::menu_item(ui, &check_mark(default_selected, tr("Default model")), "") {
                     *action = Some(Action::UseModel(String::new()));
                     ui.close();
                 }
@@ -2042,7 +2046,7 @@ impl Chat {
                 *action = Some(Action::FetchModels);
             }
         });
-        if !p.kind.is_cli() {
+        if !p.kind.is_cli() || p.kind == ApiKind::Codex {
             field_label(ui, tr("Reasoning"));
             inset(ui, |ui| {
                 let current = tr(p.reasoning.label()).to_string();
@@ -2052,6 +2056,8 @@ impl Chat {
                     save = true;
                 }
             });
+        }
+        if !p.kind.is_cli() {
             inset(ui, |ui| {
                 if ui.checkbox(&mut p.vision, tr("The model reads images")).changed() {
                     save = true;
@@ -2944,6 +2950,9 @@ fn dispatch(app: &mut FigApp, ctx: &egui::Context, action: Option<Action>) {
         Some(Action::OpenSettings) => {
             app.chat.settings_open = true;
             app.chat.refresh_cli(ctx);
+            if app.chat.agents.active().is_some_and(|p| p.kind == ApiKind::Codex) {
+                app.chat.fetch_models(ctx);
+            }
         }
         Some(Action::FetchModels) => app.chat.fetch_models(ctx),
         Some(Action::CloseSettings) => {
@@ -2986,12 +2995,13 @@ fn dispatch(app: &mut FigApp, ctx: &egui::Context, action: Option<Action>) {
                 // A subscription connected before keeps the model chosen for it.
                 if let Some(old) = app.chat.agents.providers.iter().find(|p| p.kind == kind) {
                     provider.model = old.model.clone();
+                    provider.reasoning = old.reasoning;
                     if !old.models.is_empty() {
                         provider.models = old.models.clone();
                     }
                 }
                 app.chat.connect(provider);
-                if kind == ApiKind::OpenCode {
+                if matches!(kind, ApiKind::OpenCode | ApiKind::Codex) {
                     app.chat.fetch_models(ctx);
                 }
                 app.chat.settings_open = false;
@@ -3005,7 +3015,7 @@ fn dispatch(app: &mut FigApp, ctx: &egui::Context, action: Option<Action>) {
         }
         Some(Action::UseModel(m)) => {
             if let Some(p) = app.chat.agents.active_mut() {
-                p.model = m;
+                p.model = if p.kind == ApiKind::Codex && m.is_empty() { CODEX_DEFAULT_MODEL.into() } else { m };
             }
             app.chat.push_provider();
         }

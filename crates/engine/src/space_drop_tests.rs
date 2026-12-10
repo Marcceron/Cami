@@ -37,6 +37,12 @@ fn drag(s: &mut Session, from: Point, to: Point, moving: bool, release: bool) {
     s.pointer(&ev(PointerKind::Down, from, false)).unwrap();
     s.pointer(&ev(PointerKind::Move, from.lerp(to, 0.5), moving)).unwrap();
     s.pointer(&ev(PointerKind::Move, to, moving)).unwrap();
+    if !release {
+        // Releasing Space starts the wait; an intentional entry holds here before release.
+        let event = ev(PointerKind::Move, to, false);
+        s.pointer(&event).unwrap();
+        crate::al_drag_tests::hold_for_nesting(s, &event);
+    }
     s.pointer(&ev(PointerKind::Up, to, release)).unwrap();
 }
 

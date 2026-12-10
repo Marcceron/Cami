@@ -4,6 +4,29 @@ use super::*;
 use crate::{EngineError, Session, params::id_of};
 use serde_json::{Value, json};
 
+#[test]
+fn on_off_variant_properties_accept_booleans_without_changing_their_designs() {
+    let mut s = Session::new();
+    let mut variants = Vec::new();
+    for (index, value) in ["ON", "Off"].iter().enumerate() {
+        let f = idv(&ex(&mut s, "frame.create", json!({"x": index * 100, "width": 80, "height": 40, "name": format!("Active={value}")})));
+        variants.push(idv(&ex(&mut s, "component.create", json!({"ids": [f]}))));
+    }
+    let set = idv(&ex(&mut s, "component.combineVariants", json!({"ids": variants})));
+    let inst = idv(&ex(&mut s, "instance.create", json!({"component": variants[0], "x": 300})));
+    let original: Vec<_> = variants.iter().map(|v| node(&s, *v)).collect();
+    ex(&mut s, "instance.setProperties", json!({"ids": [inst], "properties": {"Active": false}}));
+    assert!(matches!(node(&s, inst).kind, NodeKind::Instance { component, .. } if component == variants[1]));
+    ex(&mut s, "instance.setProperties", json!({"ids": [inst], "properties": {"Active": true}}));
+    assert!(matches!(node(&s, inst).kind, NodeKind::Instance { component, .. } if component == variants[0]));
+    assert_eq!(variants.iter().map(|v| node(&s, *v)).collect::<Vec<_>>(), original);
+    ex(&mut s, "component.addVariant", json!({"id": set, "property": "Active", "value": "Auto"}));
+    assert!(
+        s.execute("instance.setProperties", &json!({"ids": [inst], "properties": {"Active": false}})).is_err(),
+        "a third value keeps the ordinary variant semantics"
+    );
+}
+
 pub(crate) fn ex(s: &mut Session, cmd: &str, p: Value) -> Value {
     match s.execute(cmd, &p) {
         Ok(v) => v,

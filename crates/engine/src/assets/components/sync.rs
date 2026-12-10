@@ -349,7 +349,9 @@ fn apply_enclosing_props(
         let Some((_, props)) = enc.iter().rev().filter_map(|e| inst_props.get(e)).find(|(component, _)| *component == owner) else { continue };
         for (field, prop) in &level.prop_refs {
             let g = field_group(field);
-            if n.overrides.contains(g) || (j > 0 && orig.overrides.contains(g)) {
+            // A source context between this binding and the new copy can override it too.
+            // Looking only at `orig` lets deep copies revert to the innermost default.
+            if n.overrides.contains(g) || chain[..j].iter().any(|context| context.overrides.contains(g)) {
                 continue;
             }
             if let Some(val) = props.get(prop) {

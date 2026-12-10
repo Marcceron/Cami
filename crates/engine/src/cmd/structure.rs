@@ -33,7 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "object.convertToFrame",
             "Convert to frame",
-            "{ids?} (groups become frames of the same box in place, their layers staying where they are: no fill, not clipping; sections become frames that keep their fill and don't clip. Frames are left alone; instances, main components, layers inside instances and sections holding sections are refused)",
+            "{ids?} (groups become frames in place; a plain background rectangle covering the group becomes the frame's fill, stroke and corners, with the remaining layers kept inside. Otherwise the frame has no fill. Nothing moves or clips; sections keep their fill. Frames are left alone; instances, main components, layers inside instances and sections holding sections are refused)",
             true,
             |s, p| convert(s, p, "object.convertToFrame", true)
         ),
@@ -302,6 +302,7 @@ fn convert(s: &mut Session, p: &Value, cmd: &'static str, to_frame: bool) -> Res
     }
     for i in &todo {
         if to_frame {
+            let background = group_background(doc, *i);
             // The box as it is and nothing clipped, so the look stays: a group has nothing painted, a
             // section keeps its fill.
             let n = doc.get_mut(*i)?;
@@ -311,6 +312,16 @@ fn convert(s: &mut Session, p: &Value, cmd: &'static str, to_frame: bool) -> Res
             }
             n.kind = NodeKind::Frame;
             n.clip = false;
+            if let Some(background) = background {
+                n.fills = background.fills;
+                n.strokes = background.strokes;
+                n.stroke = background.stroke;
+                n.corners = background.corners;
+                n.styles.fill = background.styles.fill;
+                n.styles.stroke = background.styles.stroke;
+                n.bound.extend(background.bound);
+                doc.remove(background.id)?;
+            }
             continue;
         }
         let n = doc.get_mut(*i)?;
@@ -333,6 +344,49 @@ fn convert(s: &mut Session, p: &Value, cmd: &'static str, to_frame: bool) -> Res
         doc.fit_to_children(*i)?;
     }
     Ok(json!({"ids": todo}))
+}
+
+/// A group's bottom rectangle can supply its new frame's background without an extra layer.
+/// Only an identity-aligned backdrop of the same box qualifies. Keep layers with independent
+/// behaviour or compositing: moving their opacity, masks or effects onto a container would also
+/// affect its foreground. A group of overlapping equal-size rectangles is ambiguous and stays.
+fn group_background(doc: &Document, id: NodeId) -> Option<Node> {
+    let group = doc.node(id)?;
+    if !matches!(group.kind, NodeKind::Group) || group.children.len() < 2 {
+        return None;
+    }
+    let background = doc.node(*group.children.first()?)?;
+    if !matches!(background.kind, NodeKind::Rectangle)
+        || !background.visible
+        || background.is_mask
+        || background.opacity != 1.0
+        || !matches!(background.blend, figcraft_color::BlendMode::Normal | figcraft_color::BlendMode::PassThrough)
+        || !background.effects.is_empty()
+        || !background.interactions.is_empty()
+        || !background.exports.is_empty()
+        || !background.var_modes.is_empty()
+        || !background.prop_refs.is_empty()
+        || background.motion != Default::default()
+        || !background.children.is_empty()
+        || !background.bound.keys().all(|k| k.starts_with("fills/") || k.starts_with("strokes/") || k.contains("Radius"))
+    {
+        return None;
+    }
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let identity = background.transform.as_coeffs().into_iter().zip(Affine::IDENTITY.as_coeffs()).all(|(a, b)| close(a, b));
+    if !identity || !close(background.width, group.width) || !close(background.height, group.height) {
+        return None;
+    }
+    let bounds = doc.world_bounds(background.id)?;
+    let mut inset = false;
+    for child in group.children.iter().skip(1) {
+        let other = doc.world_bounds(*child)?;
+        if !bounds.inflate(1e-6, 1e-6).contains_rect(other) {
+            return None;
+        }
+        inset |= other.width() < bounds.width() - 1e-6 || other.height() < bounds.height() - 1e-6;
+    }
+    inset.then(|| background.clone())
 }
 
 /// Frames on the page or in a section become sections in place (sections only sit there).

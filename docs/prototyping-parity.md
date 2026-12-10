@@ -147,3 +147,25 @@ tool; opt-in), **silent** (the documentation doesn't say; the case pins the curr
 | 2026-10-12 | minor | Controller buttons on key/gamepad triggers (Controller menu, player polling on Windows and in the browser, REST import instead of skipping, control channel injection), widgets reacting to clicks in presented prototypes on the prototype's own copy, `proto.evaluate`; the mode lookup and set-variable-mode rules written as cases (they already held). Breadth 90% → 92%, ready unchanged at 74% (controllers on Windows and the browser only; no real prototype QA yet), 3–6 h → 2–5 h |
 | 2026-10-11 | minor | Behaviour suite from the public documentation (7 model tests, 12 player tests with 21 gestures) and its fixes: on drag follows its animation's direction and the pointer, key combinations, overlay timers from when they open, interactive components play their variant's interactions and change the right instance, physical springs that play until they settle, smart animate overshoots with the easing, fixed layers above scrolling content; added scroll to offsets. Breadth 88% → 90%, ready 70% → 74%, 5–9 h → 3–6 h |
 | 2026-10-10 | major | Created from the 2026-10-10 re-measure |
+
+## Camaleón: interaction previews and native animation detail (2026-12-09)
+
+The interaction editor uses compact labeled rows and renders the actual source and destination with the player's interpolation, easing, duration and directional placement. Opening an overlay also previews its background and anchored position. Previews are cached and never change the document. Native animation resolution is the default; the player renders only the visible area during smart interpolation. The Options menu and `proto.presentOptions {highQualityAnimation: false}` allow adaptive resolution on slow hardware. Tests cover the real preview images, accessibility, fixed-quality playback under load and the existing adaptive performance path.
+
+### Preview verification (2026-12-09)
+
+Smart previews now cache exact progress rather than thirty states per transition, so long animations continue to update at each displayed frame. Incoming/outgoing movement clips to the represented screen; instance variant changes resolve the same target instance as the player. Cached and freshly rendered smart frames use the same export bounds, and multi-action interactions preview the first visual destination consistently. Regression checks exercise nearby progress samples, easing, all four entry directions, viewport clipping and instance targeting.
+
+### Smooth preview scheduling (2026-12-09)
+
+The interaction preview no longer adds a 33 ms timer between animated frames: it requests the next display frame while moving and stops repainting once idle. Its raster matches its fitted on-screen size at the display pixel scale, rather than a larger square thumbnail. Progress updates reuse the GPU texture and export bounds are evaluated once. Camaleón packages optimized release builds for both the editor and prototype player. Tests guard immediate active repaint, idle suspension, HiDPI pixel sizing, texture reuse, nearby progress and the selected easing curve.
+
+### Current miniature behavior (2026-12-09)
+
+At the user's request, the earlier component-thumbnail implementation is replaced by a vector motion sample. Three schematic rows illustrate smart interpolation, dissolve and directional movement using the player's transition placement and the selected easing/duration. The miniature never reads or rasterizes component artwork. The editor test now checks animated vector movement, accessibility and an unchanged document instead of expecting the component's bitmap colors. Actual component rendering remains in Play and its existing visual regression tests remain unchanged.
+
+### Retained smart playback (2026-12-09)
+
+Play retains the previous raster and redraws changed regions between smart-animation frames. The first frame uses the existing parallel view renderer; static areas keep their native-resolution pixels. Timed image fills retain their timed renderer, and the retained buffer is freed when the transition finishes. A regression test checks that moving a box repaints less than half of its screen while preserving the final position; the existing spring, pixel-resolution, scrolling and animated-image tests also pass.
+
+Local release profiling at 2400 pixels wide measured the same 44-layer transition at 16.3 ms per frame before retained playback and 5.2 ms afterward (median, interpolation + rendering + image conversion). Unchanged 387–411-layer screens measured 4.6–4.8 ms after their first render instead of 102–146 ms. These are CPU render measurements, not a display/GPU frame-rate guarantee. Focused validation: 38 player tests and 78 preview-related tests passed.

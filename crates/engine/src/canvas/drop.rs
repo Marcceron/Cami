@@ -189,8 +189,18 @@ pub(super) fn grid_drop_outline(doc: &Document, parent: NodeId, child: NodeId) -
 /// Inside an instance only its slots (and what's in them) take drops; a slot always does. Sections
 /// being dragged only go into sections.
 pub fn drop_parent(doc: &Document, page: NodeId, p: Point, exclude: &[NodeId]) -> Option<NodeId> {
+    drop_parent_with(doc, page, p, exclude, false)
+}
+
+/// Intentional nesting after a hover: groups and plain frames inside layouts also accept drops.
+pub(crate) fn nest_parent(doc: &Document, page: NodeId, p: Point, exclude: &[NodeId]) -> Option<NodeId> {
+    drop_parent_with(doc, page, p, exclude, true)
+}
+
+fn drop_parent_with(doc: &Document, page: NodeId, p: Point, exclude: &[NodeId], nesting: bool) -> Option<NodeId> {
     /// `locked`: inside an instance, outside its slots.
-    fn rec(doc: &Document, id: NodeId, p: Point, exclude: &[NodeId], in_al: bool, locked: bool, depth: usize) -> Option<NodeId> {
+    fn rec(doc: &Document, id: NodeId, p: Point, exclude: &[NodeId], mode: (bool, bool), locked: bool, depth: usize) -> Option<NodeId> {
+        let (in_al, nesting) = mode;
         if depth > 128 || exclude.contains(&id) {
             return None;
         }
@@ -200,21 +210,21 @@ pub fn drop_parent(doc: &Document, page: NodeId, p: Point, exclude: &[NodeId]) -
         if !n.visible || n.locked || n.is_board_atom() {
             return None;
         }
-        let container = n.kind.is_frame_like() || matches!(n.kind, NodeKind::Section { .. });
+        let container = n.kind.is_frame_like() || matches!(n.kind, NodeKind::Section { .. }) || nesting && matches!(n.kind, NodeKind::Group);
         let kids_locked = crate::components::locks_children(doc, id, locked);
         if !container {
             // Groups: frames inside them can still take the drop.
-            return n.children.iter().rev().find_map(|c| rec(doc, *c, p, exclude, in_al, kids_locked, depth + 1));
+            return n.children.iter().rev().find_map(|c| rec(doc, *c, p, exclude, (in_al, nesting), kids_locked, depth + 1));
         }
         let inside = doc.world_bounds(id).is_some_and(|b| b.contains(p)) && n.local_rect().contains(doc.world_transform(id).inverse() * p);
         if !inside {
             return None;
         }
         let auto_layout = n.layout.is_some();
-        let deeper = n.children.iter().rev().find_map(|c| rec(doc, *c, p, exclude, in_al || auto_layout, kids_locked, depth + 1));
-        deeper.or((!kids_locked && (auto_layout || !in_al || crate::components::is_slot(doc, id))).then_some(id))
+        let deeper = n.children.iter().rev().find_map(|c| rec(doc, *c, p, exclude, (in_al || auto_layout, nesting), kids_locked, depth + 1));
+        deeper.or((!kids_locked && (nesting || auto_layout || !in_al || crate::components::is_slot(doc, id))).then_some(id))
     }
-    let hit = doc.node(page)?.children.iter().rev().find_map(|c| rec(doc, *c, p, exclude, false, false, 0));
+    let hit = doc.node(page)?.children.iter().rev().find_map(|c| rec(doc, *c, p, exclude, (false, nesting), false, 0));
     // Sections go on the page or in sections: a frame under the pointer gives way to the section
     // it is in.
     if exclude.iter().any(|m| doc.node(*m).is_some_and(|n| matches!(n.kind, NodeKind::Section { .. }))) {

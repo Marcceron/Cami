@@ -63,6 +63,9 @@ fn present_options_ask_the_ui_and_check_their_values() {
     }
     assert!(s.execute("proto.presentOptions", &json!({"scale": "huge"})).is_err());
     assert!(s.execute("proto.presentOptions", &json!({"deviceFrame": "yes"})).is_err());
+    s.execute("proto.presentOptions", &json!({"highQualityAnimation": false})).unwrap();
+    assert_eq!(s.ui_requests.last().unwrap().data, json!({"highQualityAnimation": false}));
+    assert!(s.execute("proto.presentOptions", &json!({"highQualityAnimation": "yes"})).is_err());
     assert!(s.execute("proto.presentOptions", &json!({})).is_err(), "nothing to set");
     // It's a viewing option: the document doesn't change.
     assert!(!s.ds().unwrap().is_dirty());

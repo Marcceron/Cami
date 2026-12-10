@@ -75,3 +75,34 @@ fn instances_selected_with_a_plain_layer_show_no_instance_properties() {
     let shown = combos(&tree(&mut u));
     assert!(!shown.iter().any(|v| v == "Mixed" || v == "Default"), "no property rows: {shown:?}");
 }
+
+#[test]
+fn on_off_variants_show_a_named_toggle_and_switch_mixed_instances_together() {
+    let mut s = Session::new();
+    let mut variants = Vec::new();
+    for (index, value) in ["On", "off"].iter().enumerate() {
+        let f = id(s.execute("frame.create", &json!({"x": index * 120, "width": 80, "height": 40, "name": format!("Enabled={value}")})).unwrap());
+        variants.push(id(s.execute("component.create", &json!({"ids": [f]})).unwrap()));
+    }
+    s.execute("component.combineVariants", &json!({"ids": variants})).unwrap();
+    let instances: Vec<_> = variants
+        .iter()
+        .enumerate()
+        .map(|(index, main)| id(s.execute("instance.create", &json!({"component": main, "x": 300, "y": index * 60})).unwrap()))
+        .collect();
+    s.execute("select.set", &json!({"ids": instances})).unwrap();
+    let mut u = Ui::new(s);
+    u.ctx.enable_accesskit();
+    let nodes = tree(&mut u);
+    let toggle = nodes.iter().find(|n| n.role() == Role::CheckBox && n.label() == Some("Enabled")).expect("a named boolean variant control");
+    assert_eq!(toggle.toggled(), Some(egui::accesskit::Toggled::Mixed));
+    click(&mut u, centre(toggle));
+    assert!(instances.iter().all(|i| main_of(&u, *i) == variants[0]));
+    let nodes = tree(&mut u);
+    let toggle = nodes.iter().find(|n| n.role() == Role::CheckBox && n.label() == Some("Enabled")).unwrap();
+    assert_eq!(toggle.toggled(), Some(egui::accesskit::Toggled::True));
+    click(&mut u, centre(toggle));
+    assert!(instances.iter().all(|i| main_of(&u, *i) == variants[1]));
+    assert_eq!(u.app.session.doc().unwrap().node(variants[0]).unwrap().name, "Enabled=On");
+    assert_eq!(u.app.session.doc().unwrap().node(variants[1]).unwrap().name, "Enabled=off");
+}

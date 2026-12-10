@@ -200,6 +200,9 @@ fn grid_move(doc: &mut Document, parent: NodeId, layout: &AutoLayout, block: &[N
         }
         moved = true;
     }
+    if moved {
+        crate::canvas::grid_drag::follow_cells(doc, parent)?;
+    }
     Ok(moved)
 }
 

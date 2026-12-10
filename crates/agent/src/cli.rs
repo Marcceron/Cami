@@ -17,7 +17,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::Usage;
-use crate::config::ApiKind;
+use crate::config::{ApiKind, CODEX_DEFAULT_MODEL, Reasoning};
+
+mod codex;
 
 /// Whether a command-line agent can be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +35,14 @@ pub enum Status {
 /// Find the program: the `PATH` the app was started with, then the folders installers use (an app
 /// opened from the Finder gets a short `PATH`).
 pub fn locate(kind: ApiKind) -> Option<PathBuf> {
+    // The desktop app ships a matching native CLI. A stale npm launcher may use an older
+    // account/model protocol, and Finder does not load the shell's Node configuration.
+    if cfg!(target_os = "macos") && kind == ApiKind::Codex {
+        let bundled = PathBuf::from("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
     let names = file_names(kind, cfg!(windows));
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     if let Some(home) = home() {
@@ -117,6 +127,23 @@ fn hidden(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// GUI launches have a short PATH. Give the agent and its launcher's Node runtime the same
+/// installer folders we search, without modifying the parent process or login environment.
+fn process_command(program: &Path) -> Command {
+    let mut cmd = Command::new(program);
+    hidden(&mut cmd);
+    let mut dirs: Vec<PathBuf> = program.parent().into_iter().map(Path::to_path_buf).collect();
+    dirs.extend(std::env::var_os("PATH").into_iter().flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>()));
+    if let Some(home) = home() {
+        dirs.extend([".local/bin", ".npm-global/bin", ".bun/bin", ".cargo/bin"].map(|d| home.join(d)));
+    }
+    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].map(PathBuf::from));
+    if let Ok(path) = std::env::join_paths(dirs) {
+        cmd.env("PATH", path);
+    }
+    cmd
+}
+
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
 }
@@ -140,6 +167,9 @@ pub fn status(kind: ApiKind) -> Status {
 
 /// The models the program offers, when it can list them (OpenCode); `None` keeps the preset's.
 pub fn models(kind: ApiKind) -> Option<Vec<String>> {
+    if kind == ApiKind::Codex {
+        return codex::models(&locate(kind)?, &AtomicBool::new(false)).ok();
+    }
     if kind != ApiKind::OpenCode {
         return None;
     }
@@ -157,7 +187,7 @@ fn output(program: &Path, args: &[&str]) -> Option<String> {
 /// Run `program args`: whether it exited successfully, and its standard output and error. `None`
 /// when it couldn't start, took longer than 20 seconds, or `cancel` was set while it ran.
 fn finished(program: &Path, args: &[&str], cancel: Option<&AtomicBool>) -> Option<(bool, String)> {
-    let mut child = hidden(&mut Command::new(program)).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
+    let mut child = process_command(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
     let mut stdout = child.stdout.take()?;
     let mut stderr = child.stderr.take()?;
     let (tx, rx) = channel();
@@ -195,6 +225,7 @@ pub struct Turn<'a> {
     pub kind: ApiKind,
     pub program: &'a Path,
     pub model: &'a str,
+    pub reasoning: Reasoning,
     /// The conversation to continue, from the last turn.
     pub session: Option<&'a str>,
     pub prompt: &'a str,
@@ -242,8 +273,7 @@ fn lists_standalone(help: &str) -> bool {
 /// ([`stdin_message`]). `standalone` runs an OpenCode turn on a server of its own
 /// ([`opencode_standalone`]).
 pub fn command(turn: &Turn<'_>, files: &[PathBuf], standalone: bool) -> Command {
-    let mut cmd = Command::new(turn.program);
-    hidden(&mut cmd);
+    let mut cmd = process_command(turn.program);
     let piped = (turn.kind == ApiKind::ClaudeCode && !turn.images.is_empty()) || prompt_on_stdin(turn);
     cmd.current_dir(turn.workdir).stdin(if piped { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     match turn.kind {
@@ -279,8 +309,9 @@ pub fn command(turn: &Turn<'_>, files: &[PathBuf], standalone: bool) -> Command 
             cmd.args(["--json", "--skip-git-repo-check", "--sandbox", "read-only"]);
             cmd.arg("-c").arg(format!("mcp_servers.figcraft.url={}", toml_string(turn.mcp_url)));
             cmd.arg("-c").arg(format!("mcp_servers.figcraft.bearer_token_env_var={}", toml_string(TOKEN_ENV)));
-            if !turn.model.trim().is_empty() {
-                cmd.arg("--model").arg(turn.model.trim());
+            cmd.arg("--model").arg(if turn.model.trim().is_empty() { CODEX_DEFAULT_MODEL } else { turn.model.trim() });
+            if let Some(effort) = turn.reasoning.effort() {
+                cmd.arg("-c").arg(format!("model_reasoning_effort={}", toml_string(effort)));
             }
             if let Some(s) = turn.session {
                 cmd.args(["resume", s]);
@@ -510,14 +541,21 @@ impl Parser {
                     let u = &v["usage"];
                     out.push(Parsed::Usage(Usage { input: n(u, "/input_tokens"), output: n(u, "/output_tokens") }));
                 }
-                "turn.failed" => out.push(Parsed::Error(s("/error/message"))),
-                "error" => out.push(Parsed::Error(s("/message"))),
+                "turn.failed" => out.push(Parsed::Error(codex_error(&s("/error/message")))),
+                "error" => out.push(Parsed::Error(codex_error(&s("/message")))),
                 _ => {}
             },
             ApiKind::OpenAiCompletions | ApiKind::AnthropicMessages => {}
         }
         out
     }
+}
+
+fn codex_error(message: &str) -> String {
+    serde_json::from_str::<Value>(message)
+        .ok()
+        .and_then(|v| v.pointer("/error/message").or_else(|| v.get("message")).and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_else(|| message.to_string())
 }
 
 /// What a finished run reports.
@@ -612,7 +650,8 @@ pub fn run(turn: &Turn<'_>, on_text: &mut dyn FnMut(&str), cancel: &Arc<AtomicBo
                             outcome.usage.input = outcome.usage.input.saturating_add(u.input);
                             outcome.usage.output = outcome.usage.output.saturating_add(u.output);
                         }
-                        Parsed::Error(e) if !e.is_empty() => failed.push(e),
+                        Parsed::Error(e) if !e.is_empty() && !failed.contains(&e) => failed.push(e),
+                        Parsed::Error(e) if !e.is_empty() => {}
                         Parsed::Error(_) => {}
                     }
                 }
@@ -734,6 +773,7 @@ mod tests {
             kind: ApiKind::ClaudeCode,
             program: Path::new("claude"),
             model: "",
+            reasoning: Reasoning::Auto,
             session: Some("s-1"),
             prompt: "--dangerous-looking prompt",
             system: "rules",
@@ -754,12 +794,51 @@ mod tests {
     }
 
     #[test]
+    fn codex_default_and_explicit_models_keep_the_requested_reasoning_on_resume() {
+        let dir = std::env::temp_dir();
+        let mut turn = Turn {
+            kind: ApiKind::Codex,
+            program: Path::new("codex"),
+            model: "",
+            reasoning: Reasoning::Low,
+            session: None,
+            prompt: "check",
+            system: "rules",
+            mcp_url: "http://127.0.0.1:1/mcp",
+            mcp_token: "test",
+            workdir: &dir,
+            images: &[],
+        };
+        let args = |turn: &Turn<'_>| command(turn, &[], false).get_args().map(|s| s.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let first = args(&turn);
+        assert!(first.windows(2).any(|w| w == ["--model", CODEX_DEFAULT_MODEL]));
+        assert!(first.iter().any(|a| a == "model_reasoning_effort=\"low\""));
+        turn.model = "account-premium-model";
+        turn.reasoning = Reasoning::High;
+        turn.session = Some("conversation");
+        let resumed = args(&turn);
+        assert!(resumed.windows(2).any(|w| w == ["--model", "account-premium-model"]));
+        assert!(resumed.iter().any(|a| a == "model_reasoning_effort=\"high\""));
+        assert!(resumed.windows(2).any(|w| w == ["resume", "conversation"]));
+    }
+
+    #[test]
+    fn codex_structured_failures_show_the_account_message_instead_of_raw_json() {
+        let mut parser = Parser::new(ApiKind::Codex);
+        let inner =
+            json!({"type":"error","status":400,"error":{"message":"The selected model is not available to this account","code":"model_not_found"}});
+        let line = json!({"type":"error","message":inner.to_string()}).to_string();
+        assert_eq!(parser.line(&line), [Parsed::Error("The selected model is not available to this account".into())]);
+    }
+
+    #[test]
     fn a_resumed_codex_turn_keeps_the_read_only_sandbox() {
         let dir = std::env::temp_dir();
         let turn = Turn {
             kind: ApiKind::Codex,
             program: Path::new("codex"),
             model: "",
+            reasoning: Reasoning::Auto,
             session: Some("th-1"),
             prompt: "again",
             system: "rules",
@@ -783,6 +862,7 @@ mod tests {
             kind: ApiKind::ClaudeCode,
             program: Path::new("claude"),
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt: "like this",
             system: "rules",
@@ -811,6 +891,7 @@ mod tests {
             kind: ApiKind::OpenCode,
             program: Path::new("opencode"),
             model: "deepseek/deepseek-flash",
+            reasoning: Reasoning::Auto,
             session: Some("ses_1"),
             prompt: "hi",
             system: "rules",
@@ -885,6 +966,7 @@ mod tests {
             kind: ApiKind::OpenCode,
             program: &dir.join("missing-opencode"),
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt: "hi",
             system: "rules",
@@ -951,6 +1033,7 @@ $w = [N.W]::GetConsoleWindow()
             kind: ApiKind::OpenCode,
             program: Path::new("C:/pnpm/opencode.cmd"),
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt: "first line\nsecond line",
             system: "rules",
@@ -974,6 +1057,7 @@ $w = [N.W]::GetConsoleWindow()
             kind: ApiKind::Codex,
             program: Path::new("C:/pnpm/codex.cmd"),
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt: "first line\nsecond line",
             system: "rules\nmore rules",
@@ -1024,6 +1108,7 @@ $w = [N.W]::GetConsoleWindow()
             kind: ApiKind::Codex,
             program: &program,
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt,
             system: "rules\nmore rules",
@@ -1051,6 +1136,7 @@ $w = [N.W]::GetConsoleWindow()
             kind: ApiKind::OpenCode,
             program: &program,
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt: &prompt,
             system: "rules",
@@ -1079,6 +1165,7 @@ $w = [N.W]::GetConsoleWindow()
             kind: ApiKind::OpenCode,
             program: &program,
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt: "go",
             system: "rules",
@@ -1114,6 +1201,7 @@ $w = [N.W]::GetConsoleWindow()
             kind: ApiKind::Codex,
             program: &program,
             model: "",
+            reasoning: Reasoning::Auto,
             session: None,
             prompt: "Reply with the two words on the next two lines, joined by one space, and nothing else:\nALPHA\nBRAVO",
             system: "This is a test of FigCraft.\nAnswer briefly; \"quotes\" & 100% stay as they are.",

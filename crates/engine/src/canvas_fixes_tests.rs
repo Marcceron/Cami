@@ -28,6 +28,7 @@ fn drag(s: &mut Session, from: (f64, f64), to: (f64, f64)) {
         let t = f64::from(k) / 4.0;
         s.pointer(&ev(PointerKind::Move, from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t, false)).unwrap();
     }
+    crate::al_drag_tests::hold_for_nesting(s, &ev(PointerKind::Move, to.0, to.1, false));
     s.pointer(&ev(PointerKind::Up, to.0, to.1, false)).unwrap();
 }
 

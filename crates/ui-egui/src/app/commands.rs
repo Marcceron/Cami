@@ -269,6 +269,9 @@ impl FigApp {
                     if let Some(h) = r.data.get("hotspotHints").and_then(|h| h.as_bool()) {
                         v.hotspot_hints = h;
                     }
+                    if let Some(q) = r.data.get("highQualityAnimation").and_then(|f| f.as_bool()) {
+                        v.high_quality_animation = q;
+                    }
                     if let Some(i) = r.data.get("inspect").and_then(|i| i.as_bool()) {
                         v.inspect = i;
                     }
@@ -280,6 +283,7 @@ impl FigApp {
                     for p in self.ui.present.as_mut().into_iter().chain(window) {
                         p.view.device_frame = v.device_frame;
                         p.view.hotspot_hints = v.hotspot_hints;
+                        p.view.high_quality_animation = v.high_quality_animation;
                         p.view.inspect = v.inspect;
                         p.view.hide_ui = v.hide_ui;
                         p.set_scale(v.scale);

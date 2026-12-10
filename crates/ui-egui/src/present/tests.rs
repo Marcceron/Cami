@@ -252,6 +252,7 @@ fn smart_animate_renders_heavy_frames_at_a_resolution_that_keeps_up() {
 struct Played {
     frames: Vec<(f64, [usize; 2])>,
     landed: (f64, [usize; 2]),
+    work: Vec<figcraft_render::Work>,
 }
 
 /// A red box moves 140 points down (and 50 across) between two 200 × 400 screens with a bouncy
@@ -259,6 +260,10 @@ struct Played {
 /// last is done, after the time `cost` gives for rendering it at a resolution (a fraction of the
 /// device's).
 fn play_heavy_bouncy(cost: fn(f64) -> f64) -> Played {
+    play_bouncy(cost, false)
+}
+
+fn play_bouncy(cost: fn(f64) -> f64, high_quality: bool) -> Played {
     let mut s = figcraft_engine::Session::new();
     let frame = |s: &mut figcraft_engine::Session, x: f64, name: &str| {
         id(&s.execute("frame.create", &json!({"x": x, "y": 0, "width": 200, "height": 400, "name": name})).unwrap())
@@ -272,6 +277,7 @@ fn play_heavy_bouncy(cost: fn(f64) -> f64) -> Played {
     ui.run("proto.present", json!({"start": a}));
     ui.frames(2, Vec::new);
     let p = ui.app.ui.present.as_mut().unwrap();
+    p.view.high_quality_animation = high_quality;
     p.anim_cost = Some(cost);
     p.uploaded.clear();
     // Started as a click does: the frame drawn next is the transition's first.
@@ -300,7 +306,11 @@ fn play_heavy_bouncy(cost: fn(f64) -> f64) -> Played {
     let smart = p.uploaded.iter().rposition(|(id, _)| id.is_none()).expect("it played");
     assert!(p.uploaded[..smart].iter().all(|(id, _)| id.is_none()), "the screen it lands on isn't rendered while it plays");
     let (_, landed) = p.uploaded[smart + 1..].iter().find(|(id, _)| *id == Some(b)).expect("the screen it lands on is drawn");
-    Played { frames: p.uploaded[..=smart].iter().map(|(_, img)| (travel(img), img.size)).collect(), landed: (travel(landed), landed.size) }
+    Played {
+        frames: p.uploaded[..=smart].iter().map(|(_, img)| (travel(img), img.size)).collect(),
+        landed: (travel(landed), landed.size),
+        work: p.anim_work.clone(),
+    }
 }
 
 /// A heavy pair of screens (8 frame budgets to render at the full resolution): the spring's quick
@@ -1062,4 +1072,47 @@ fn a_frames_texture_is_kept_across_an_unrelated_edit_and_replaced_by_a_related_o
     assert_ne!(p.rev, rev, "the edit is a new revision");
     let replaced = p.texture(&ctx, s.doc().unwrap(), a, 1.0, 0.0).expect("a frame is drawn").tex.id();
     assert_ne!(replaced, first, "the frame's own edit replaces the texture");
+}
+
+#[test]
+fn high_quality_smart_animation_preserves_resolution_under_load() {
+    assert!(PresentView::default().high_quality_animation);
+    let played = play_bouncy(|detail| 8.0 * draw::ANIM_FRAME_MS * detail * detail, true);
+    let [full, _] = played.landed.1;
+    assert!(played.frames.iter().all(|(_, size)| size[0].abs_diff(full) <= 1), "all animated frames stay sharp: {:?}", played.frames);
+    assert!(played.frames.iter().any(|(travel, _)| *travel > 1.1), "the spring still overshoots");
+    assert!((played.landed.0 - 1.0).abs() < 0.03, "it lands at the destination");
+}
+
+#[test]
+fn smart_animation_of_a_tall_frame_renders_only_the_visible_area_at_native_scale() {
+    let mut session = figcraft_engine::Session::new();
+    let frame = |session: &mut figcraft_engine::Session, x| {
+        id(&session.execute("node.create", &json!({"type": "frame", "x": x, "width": 1440, "height": 9701})).unwrap())
+    };
+    let a = frame(&mut session, 0);
+    let b = frame(&mut session, 1600);
+    let mut ui = Ui::new(session);
+    ui.hidpi = Some((2.0, 16384));
+    ui.run("proto.present", json!({"start": a}));
+    let p = ui.app.ui.present.as_mut().unwrap();
+    p.view.scale = PresentScale::FitWidth;
+    p.go(b, Transition::SmartAnimate, 0.3, Easing::Linear, ui.time + 1.0 / 60.0, true, false);
+    ui.frame(vec![]);
+    let p = ui.app.ui.present.as_ref().unwrap();
+    let (_, image) = p.uploaded.iter().rev().find(|(id, _)| id.is_none()).expect("animated image");
+    assert!(image.size[0] >= 2878, "native HiDPI detail is preserved: {:?}", image.size);
+    assert!(image.size[1] < 1800, "offscreen page does not consume the texture budget: {:?}", image.size);
+}
+
+#[test]
+fn smart_animation_repaints_the_moving_area_instead_of_the_whole_screen() {
+    let played = play_bouncy(|_| 8.0, true);
+    let [w, h] = played.landed.1;
+    assert!(
+        played.work.iter().any(|work| matches!(work, figcraft_render::Work::Partial { pixels } if *pixels < (w*h) as u64 / 2)),
+        "unchanged screen pixels are reused while the box moves: {:?}",
+        played.work
+    );
+    assert!((played.landed.0 - 1.0).abs() < 0.03);
 }

@@ -58,6 +58,9 @@ fn a_component_sets_properties_fit_the_narrowest_panel() {
     // The values aren't fields in the panel any more: they are edited in the window.
     let fields: Vec<String> = nodes.iter().filter(|n| n.role() == Role::TextInput).filter_map(|n| n.value().map(str::to_string)).collect();
     assert!(!fields.iter().any(|v| v == "Tonal" || v == "Hover"), "no value fields in the panel: {fields:?}");
+    for summary in ["Style · Primary, Tonal, Outline", "State · Default, Hover, Disabled", "Show icon · True", "Label · Continue"] {
+        assert!(nodes.iter().any(|n| n.role() == Role::Button && n.label() == Some(summary)), "compact summary: {summary}");
+    }
 }
 
 #[test]

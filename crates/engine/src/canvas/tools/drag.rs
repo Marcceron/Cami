@@ -9,6 +9,14 @@ use super::{
 };
 
 impl Session {
+    /// The canvas must wake once when an unmoving drag becomes eligible to enter its target.
+    pub fn nesting_hover_wait(&self) -> Option<std::time::Duration> {
+        if !matches!(self.tool.gesture, Gesture::Move { .. }) || self.tool.nest_hover.ready {
+            return None;
+        }
+        self.tool.nest_hover.since.map(|since| std::time::Duration::from_secs(3).saturating_sub(since.elapsed()))
+    }
+
     pub(super) fn move_down(&mut self, ev: &PointerEvent) -> Result<()> {
         let ds = self.ds()?;
         let (doc, sel, page) = (ds.doc.clone(), ds.selection.clone(), ds.page);
@@ -182,6 +190,8 @@ impl Session {
                     }
                     return Ok(());
                 }
+                // Picking already respects the editing context. Keep that scope when dragging:
+                // a selected descendant must not become an item of an enclosing grid.
                 // Locked layers selected in the layers panel stay put.
                 let ids: Vec<NodeId> = roots(&doc, &new_sel).into_iter().filter(|i| !locked_in(&doc, *i)).collect();
                 if new_sel.is_empty() || doc.node(target).is_some_and(|n| n.locked) || ids.is_empty() {
@@ -325,6 +335,21 @@ impl Session {
                 let ids = ids.clone();
                 let dup = *duplicate;
                 let page = self.page()?;
+                // Resolve against the document at the start of the drag. The live preview may
+                // already have reordered a grid or temporarily lifted a child onto the page.
+                let original = {
+                    let ds = self.ds()?;
+                    ds.interaction.as_ref().map(|i| i.doc.clone()).unwrap_or_else(|| ds.doc.clone())
+                };
+                let home = ids.first().and_then(|i| original.node(*i)).and_then(|n| n.parent);
+                let can_nest = !ev.space
+                    && ids.iter().all(|i| original.node(*i).is_some_and(|n| !n.child_layout.absolute))
+                    && !home.is_some_and(|h| crate::drop::keeps_layers(&original, h));
+                let candidate = can_nest.then(|| crate::drop::nest_parent(&original, page, ev.p(), &ids)).flatten().filter(|c| Some(*c) != home);
+                let ready = self.tool.nest_hover.update(candidate, web_time::Instant::now());
+                let approved_target =
+                    if ready { candidate } else { home.filter(|h| original.world_bounds(*h).is_some_and(|b| b.inflate(8.0, 8.0).contains(ev.p()))) }
+                        .unwrap_or(page);
                 let mut grid_drop = None;
                 let mut drop_target = None;
                 let mut in_flow = false;
@@ -334,6 +359,7 @@ impl Session {
                 let mut shifted = !dup;
                 self.preview(|doc, sel| {
                     let mut moving = ids.clone();
+                    *sel = moving.clone();
                     if dup {
                         let mut copies = Vec::new();
                         for i in &ids {
@@ -355,7 +381,7 @@ impl Session {
                     // rest may change parent, unless Space is held (they keep it and only move).
                     let flow = moving.iter().all(|i| doc.node(*i).is_some_and(|n| !n.child_layout.absolute))
                         && !home.is_some_and(|h| crate::drop::keeps_layers(doc, h));
-                    let target = if flow && !ev.space { crate::drop::drag_parent(doc, page, p, &moving) } else { home.unwrap_or(page) };
+                    let target = if flow && !ev.space { approved_target } else { home.unwrap_or(page) };
                     // With Space, layers from different parents each keep their own: none is placed
                     // in another's auto layout frame.
                     let one_parent = moving.iter().all(|m| doc.node(*m).is_some_and(|n| n.parent == home));
@@ -383,9 +409,7 @@ impl Session {
                             }
                         }
                         if let (Some(first), Some((col, row, _))) = (moving.first().copied(), cell) {
-                            let cl = &mut doc.get_mut(first)?.child_layout;
-                            cl.grid_column = Some(col);
-                            cl.grid_row = Some(row);
+                            crate::canvas::grid_drag::reorder(doc, target, &moving, col, row)?;
                             grid_drop = Some((target, first));
                         } else if mode != LayoutMode::Grid {
                             let mut kids: Vec<NodeId> = doc.get(target)?.children.iter().copied().filter(|c| !moving.contains(c)).collect();
@@ -429,10 +453,8 @@ impl Session {
                             let moved = Rect::new(b.x0 + raw.x, b.y0 + raw.y, b.x1 + raw.x, b.y1 + raw.y);
                             let at = Point::new((moved.x0 + moved.x1) / 2.0, (moved.y0 + moved.y1) / 2.0);
                             if doc.node(f).and_then(|n| n.layout.as_ref()).map(|l| l.mode) == Some(LayoutMode::Grid) {
-                                if let (Some(first), Some((col, row, _))) = (group.first().copied(), crate::drop::grid_cell_at(doc, f, at)) {
-                                    let cl = &mut doc.get_mut(first)?.child_layout;
-                                    cl.grid_column = Some(col);
-                                    cl.grid_row = Some(row);
+                                if let Some((col, row, _)) = crate::drop::grid_cell_at(doc, f, at) {
+                                    crate::canvas::grid_drag::reorder(doc, f, &group, col, row)?;
                                 }
                                 continue;
                             }

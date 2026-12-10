@@ -371,3 +371,70 @@ fn deleting_an_interaction_ends_the_pages_list_focus() {
     u.key(pos2(100.0, 100.0), egui::Key::Delete);
     assert_eq!(u.app.session.doc().unwrap().pages.len(), 2, "the page stays");
 }
+
+#[test]
+fn interaction_sample_animates_without_rendering_or_changing_the_document() {
+    let (mut s, a, b, btn) = setup();
+    s.execute("node.set", &json!({"id": a, "props": {"fills": [{"type": "solid", "color": "#FF0000"}]}})).unwrap();
+    s.execute("node.set", &json!({"id": b, "props": {"fills": [{"type": "solid", "color": "#0000FF"}]}})).unwrap();
+    s.execute(
+        "proto.interaction.set",
+        &json!({"id": btn, "index": 0, "transition": figcraft_doc::proto::Transition::SmartAnimate, "easing": figcraft_doc::proto::Easing::Linear}),
+    )
+    .unwrap();
+    s.execute("select.set", &json!({"ids": [btn]})).unwrap();
+    let mut u = Ui::new(s);
+    u.ctx.enable_accesskit();
+    u.app.ui.right_tab = crate::RightTab::Prototype;
+    crate::proto_panel::open_editor(&u.ctx, Some((btn, 0)));
+    let doc = u.app.session.ds().unwrap().doc.clone();
+    let mut marker_positions = Vec::new();
+    let mut image_role = false;
+    for _ in 0..90 {
+        u.time += 1.0 / 60.0;
+        u.app.before_input(&u.ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1440.0, 900.0))),
+            time: Some(u.time),
+            ..Default::default()
+        };
+        let mut output = u.ctx.run_ui(input, |ui| u.app.ui(ui));
+        let accent = crate::theme::Tokens::get(&u.ctx).accent;
+        for shape in &output.shapes {
+            if let egui::epaint::Shape::Rect(rect) = &shape.shape
+                && rect.fill == accent
+                && rect.rect.width() > 40.0
+                && rect.rect.width() < 60.0
+                && rect.rect.height() > 8.0
+                && rect.rect.height() < 12.0
+            {
+                marker_positions.push(rect.rect.center().y);
+            }
+        }
+        if let Some(tree) = &output.platform_output.accesskit_update {
+            image_role |= tree.nodes.iter().any(|(_, n)| n.role() == egui::accesskit::Role::Image && n.label() == Some("Preview"));
+        }
+        output.textures_delta.clear();
+    }
+    let top = marker_positions.iter().copied().fold(f32::INFINITY, f32::min);
+    let bottom = marker_positions.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    assert!(bottom - top > 20.0, "the motion example visibly plays");
+    assert!(
+        !u.ctx.tex_manager().read().allocated().any(|(_, meta)| meta.name == "interaction-preview"),
+        "the miniature does not rasterize actual components"
+    );
+    assert!(image_role, "the preview is named and exposed as an image");
+    assert!(std::sync::Arc::ptr_eq(&doc, &u.app.session.ds().unwrap().doc), "preview never edits the saved document");
+}
+
+#[test]
+fn animation_quality_can_be_changed_through_the_presentation_options() {
+    let (s, a, _, _) = setup();
+    let mut u = Ui::new(s);
+    u.run("proto.present", json!({"start": a}));
+    u.frame(vec![]);
+    assert_eq!(presenter(&u)["highQualityAnimation"], json!(true));
+    u.run("proto.presentOptions", json!({"highQualityAnimation": false}));
+    u.frame(vec![]);
+    assert_eq!(presenter(&u)["highQualityAnimation"], json!(false));
+}

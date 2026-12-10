@@ -160,6 +160,7 @@ impl Session {
         self.tool.overlay.drop_cell = None;
         self.tool.overlay.stamp_target = None;
         let drop_target = self.tool.overlay.drop_target.take();
+        self.tool.nest_hover = Default::default();
         match g {
             Gesture::Move { ids, moved, duplicate, start, deselect, keep, keep_parent, .. } => {
                 if moved {

@@ -1,5 +1,34 @@
 # Auto layout and constraints parity
 
+Camaleón local, 2026-12-08 (track hover): hovering a canvas row/column number expands its
+drag grip and Fill/Fixed/Hug selector without selecting or changing the track. The control stays
+open while crossing to its grip or sizing popup; leaving collapses it. Click/keyboard selection
+continues to keep a track's controls available, and a grip drag remains one undo step.
+
+Camaleón local, 2026-12-08 (grid order): dropping onto an occupied cell makes siblings move
+around the dragged item, including imported grids with explicit anchors. Spans and cell alignment
+are retained; hidden and absolute children keep their positioning. Multiple selected items move
+as one block. The grid's row-major visual order is stored in the layer tree and shown top to bottom
+in Layers. A drop in Layers (or node.reorder) updates grid placement too; undo/redo restores both.
+
+Camaleón local, 2026-12-09 (dragging): a canvas drag respects the selected editing scope. A
+selected grid card moves whole; a selected descendant moves within its immediate container,
+including frames nested inside components, without reordering an enclosing grid. Regression
+gestures cover free positioning, horizontal auto layout and inner grids, with undo. Reordering within the current layout is
+immediate. Entering another frame, group or auto-layout container requires hovering over that
+same destination for three seconds. Leaving it or holding Space resets the wait. The held
+pointer wakes at the deadline without requiring movement; the accepted destination is outlined.
+The gesture remains one undo step.
+
+
+Camaleón local, 2026-12-08: converting a group to a frame (including the conversion before
+adding auto layout) adopts a plain, full-size bottom rectangle as the frame background. Its fills,
+strokes, corners and paint bindings move to the frame; its other children keep their page
+positions. Rectangles with separate opacity, effects, prototype behaviour or property bindings,
+or rectangles that do not cover the group, remain independent layers. The group identity is
+retained and Undo restores the background layer.
+
+
 > **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-07 · **Change:** minor (children glide to their new places while a drag rearranges an auto layout frame (#3139); the auto layout's extra settings in a popover off the gap row (#803); Add auto layout gives layers lined up in rows and columns a grid with their row and column gaps (#2781); Add auto layout reads the direction from how the layers line up, not from the longer side of the selection, and a vertical flow is as wide as its widest layer (#2780); `node.set` lists the other layers an edit turned Fixed (a hugging parent, a filling child) in `warnings` (#2178); Shift-dragging a padding grip or gap band snaps to multiples of the big nudge; Alt links the opposite side; a child with its aspect ratio locked that fills one axis and is fixed on the other keeps its proportions: the fixed side follows the filled one; Fill on a child turns its hugging parent Fixed along the flow only; across the flow the parent keeps hugging and the child takes the line's cross size, as measured in Figma (#2091, #2034); padding grip fills and outlines follow theme tokens; padding grips preserve canvas hover and right-click menus; padding grips stay reachable on tiny frames and at reduced zoom; Add auto layout picks the sizing, gap and padding Figma does, measured with synthetic rectangles: height hugs, width fixed in a vertical flow or with an Auto gap, Space between for two far-apart layers, padding from the converted frame's left and top offsets, 10 around a single wrapped layer; grid Fill (`fr`) tracks share the space of a fixed-size axis by their fractions and let a fixed-size child overflow, as measured in Figma (300 x 200, two rows, 100 x 150 and 100 x 20 children: rows 100 / 100, second child at y 100; with a row gap of 10, rows 95 / 95 and y 105; on Hug the rows fit their content, 150 / 20) -- this replaces the 2026-10-11 rule from the documentation; a child dragged within its own auto layout row or column passes a sibling when its leading edge reaches the sibling's middle, as measured in Figma's web app, wherever it is grabbed; a Cmd/Ctrl-click on a padding field sets all four sides with the value typed, as the Guide to auto layout's shortcut guide says; Suggest auto layout is its own command, as the help center says: it adds as many auto layout frames as needed, splitting a frame's layers into rows or columns by the gaps between them, and keeps the placement of the design where the gaps are even (#1823); baseline alignment puts a layer without text with its bottom on the line, as the help center's figure shows an icon next to text (#1825); fill children share the free space by their content area, border-box fashion, as the Flexbox article says (#1824); double-click an edge of an auto layout frame's box for Hug contents, Alt+double-click an edge of a child's box for Fill container, as the Guide to auto layout says (#1838); a child resized to the full available space of its auto layout frame becomes Fill container on that axis, as the Guide to auto layout says; a text keeps a max height or a number of max lines, not both, as the Guide to auto layout says: a max height sets max lines to Auto and max lines remove the max height; Remove all auto layout, as the help center's More layout options has it: `layout.removeAll` takes the auto layout off a frame and every frame nested in it in one undo step; grid auto-placement looks for free cells a 64-bit word at a time and skips what blocks it, with the same placements (#1083); Layout sidebar: Add auto layout (+) is available for groups and converts a single group to a frame in place, with mask order, flow-only inference and Fill sizing preserved; adding auto layout to an empty frame keeps its size (#369); `node.set` applies auto layout keys only to frames, with warnings (#603); core editor leftovers: auto gap handles, wrapped-line alignment; behaviour suite written from the public documentation, every rule's status; fixes and the missing settings it found) · **Target:** Figma Design (desktop app 126.10.7)
 
 Auto layout is the most used layout feature in Figma and the one where small differences (a

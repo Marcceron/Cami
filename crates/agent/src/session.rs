@@ -348,6 +348,7 @@ impl Agent {
             kind,
             program: &program,
             model: &self.provider.model,
+            reasoning: self.provider.reasoning,
             session: session.as_deref(),
             prompt,
             system: &system,

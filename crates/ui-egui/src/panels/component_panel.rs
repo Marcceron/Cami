@@ -15,11 +15,12 @@ use egui::{Id, Sense, Ui, vec2};
 use figcraft_doc::{Document, Node, NodeId, NodeKind, PropDef, VariableType};
 use figcraft_engine::cmd::component::{can_add_variant, can_combine_variants};
 use figcraft_engine::components::{
-    PROP_BINDING, default_variant, inside_instance, instance_prop_list, owning_component, owning_instance, prop_list, slot_def, slot_edited,
-    slots_of, variant_conflicts, variant_name, variant_options, variant_props, variant_set,
+    PROP_BINDING, boolean_variant_values, default_variant, inside_instance, instance_prop_list, owning_component, owning_instance, prop_list,
+    slot_def, slot_edited, slots_of, variant_conflicts, variant_name, variant_options, variant_props, variant_set,
 };
 use serde_json::{Value, json};
 
+use super::component_menu::{CompGroups, component_menu, preferred_menu};
 use crate::FigApp;
 use crate::i18n::{tr, tr_noop, trn};
 use crate::icons::{self, Icon};
@@ -212,23 +213,10 @@ fn slot_fill(app: &mut FigApp, ui: &mut Ui, doc: &Document, slot: NodeId, prefer
     });
 }
 
-/// The indent of a variant property's values line (under its name).
-const INDENT: f32 = 22.0;
-/// The + and − buttons.
+/// Property-row actions and the editor beside the Design panel.
 const BUTTON: f32 = 22.0;
-/// A variant property's name field at most (its buttons take the rest of the row).
-const NAME_W: f32 = 150.0;
-/// The Edit property window, and the most its list of values takes before it scrolls.
 const EDIT_W: f32 = 240.0;
 const VALUES_H: f32 = 320.0;
-/// A shared property's default (a text field, a dropdown; a checkbox takes less).
-const SHARED_W: f32 = 64.0;
-
-/// A property row's name field: `max` wide, less when the panel is narrow so that the type icon,
-/// `default_w` of default and the − button after it stay in view.
-fn name_width(ui: &Ui, default_w: f32, max: f32) -> f32 {
-    (ui.available_width() - default_w - BUTTON - 2.0 * widgets::GUTTER).clamp(48.0, max)
-}
 
 /// One variant of a set selected: a Current variant section, a dropdown of each variant property
 /// set to this variant's value; choosing another renames this variant only, so nothing moves
@@ -329,6 +317,72 @@ fn edit_button(app: &mut FigApp, ui: &mut Ui, owner: NodeId, name: &str) {
     }
 }
 
+/// One compact property row: its type is painted beside the name and its values form a summary.
+/// The complete label remains available to assistive technology and on hover when elided.
+fn property_summary(ui: &mut Ui, name: &str, value: &str) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let label = format!("{name} · {value}");
+    let width = (ui.available_width() - 2.0 * BUTTON - 2.0 * widgets::GUTTER).max(24.0);
+    let shown = widgets::elide(ui, &label, (width - 12.0).max(12.0));
+    let response = ui.add_sized(
+        vec2(width, widgets::FIELD_H),
+        egui::Button::new(egui::RichText::new(shown).font(crate::theme::regular(11.0)).color(t.text)).fill(t.field).stroke(egui::Stroke::NONE),
+    );
+    crate::a11y::named_button(&response, &label);
+    response.on_hover_text(label)
+}
+
+fn summary_editor(app: &mut FigApp, owner: NodeId, name: &str, response: &egui::Response) {
+    if response.clicked() {
+        let editing = app.ui.prop_edit.as_ref().is_some_and(|e| e.owner == owner && e.name == name);
+        let doc = app.session.ds().map_or(0, |d| d.uid);
+        app.ui.prop_edit = (!editing).then(|| PropEdit::new(doc, owner, name, response.rect));
+    }
+}
+
+/// A named two-state variant control; mixed selection has a centered thumb and a mixed value.
+fn variant_toggle(ui: &mut Ui, name: &str, state: Option<bool>, on: &str, off: &str) -> bool {
+    let t = Tokens::get(ui.ctx());
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), widgets::FIELD_H), Sense::click());
+    crate::a11y::checkbox_tri(&response, name, state);
+    let rtl = widgets::rtl(ui);
+    let x = if rtl { rect.right() - 30.0 } else { rect.left() };
+    let track = egui::Rect::from_center_size(egui::pos2(x + 15.0, rect.center().y), vec2(30.0, 16.0));
+    ui.painter().rect_filled(track, 8, if state == Some(true) { t.accent } else { t.field });
+    ui.painter().rect_stroke(track, 8, egui::Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+    let offset = match state {
+        Some(true) => {
+            if rtl {
+                8.0
+            } else {
+                22.0
+            }
+        }
+        Some(false) => {
+            if rtl {
+                22.0
+            } else {
+                8.0
+            }
+        }
+        None => 15.0,
+    };
+    ui.painter().circle_filled(egui::pos2(x + offset, rect.center().y), 5.0, if state == Some(true) { t.accent_on } else { t.text });
+    let value = match state {
+        Some(true) => on,
+        Some(false) => off,
+        None => tr("Mixed"),
+    };
+    ui.painter().text(
+        egui::pos2(if rtl { x - 8.0 } else { x + 38.0 }, rect.center().y),
+        if rtl { egui::Align2::RIGHT_CENTER } else { egui::Align2::LEFT_CENTER },
+        value,
+        crate::theme::regular(11.0),
+        t.text,
+    );
+    response.clicked()
+}
+
 /// Properties of a component or component set.
 fn properties_ui(app: &mut FigApp, ui: &mut Ui, doc: &Document, owner: NodeId) {
     let t = Tokens::get(ui.ctx());
@@ -355,7 +409,12 @@ fn properties_ui(app: &mut FigApp, ui: &mut Ui, doc: &Document, owner: NodeId) {
                 continue;
             }
             if menu_item(ui, label, "") {
-                app.run("component.addProperty", json!({"id": owner, "name": fresh, "type": ty, "default": default}));
+                if let Some(created) = app.run("component.addProperty", json!({"id": owner, "name": fresh, "type": ty, "default": default})) {
+                    let owner = created["id"].as_u64().map(NodeId).unwrap_or(owner);
+                    app.run("select.set", json!({"ids": [owner]}));
+                    let doc = app.session.ds().map_or(0, |d| d.uid);
+                    app.ui.prop_edit = Some(PropEdit::new(doc, owner, &fresh, ui.min_rect().union(plus.rect)));
+                }
                 ui.close();
             }
         }
@@ -366,39 +425,25 @@ fn properties_ui(app: &mut FigApp, ui: &mut Ui, doc: &Document, owner: NodeId) {
     if is_set && !variant_conflicts(doc, owner).is_empty() {
         widgets::note(ui, tr("Some variants have the same property values: give each one a unique combination"), t.warning);
     }
-    // Variant properties, one row each: the name (renamed in place), the values, a button that
-    // opens Edit property (the default and the values) and delete. Dragged by their left margin to
+    // Variant properties: one compact summary per row; click it to edit the name and values.
+    // Dragged by their left margin to
     // reorder them (only among themselves: the shared ones keep the engine's order).
     let mut drag = ListDrag::in_order(ui, ("variant_props", owner));
     for (i, (k, vals)) in variants.iter().enumerate() {
         let header = row_rect(ui, 32.0, |ui| {
             let (ir, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-            icons::paint(ui.painter(), ir, Icon::ComponentSet, COMPONENT);
-            // The name gives way first, so the buttons stay in view.
-            let name_w = name_width(ui, BUTTON, NAME_W);
-            if let Some(nn) = widgets::text_field(ui, Id::unique(("vprop_name", owner, k.as_str())), k, name_w, tr("Name")) {
-                rename_property(app, owner, k, &nn);
-            }
+            let icon = if boolean_variant_values(vals).is_some() { Icon::Eye } else { Icon::ComponentSet };
+            icons::paint(ui.painter(), ir, icon, t.component);
+            let summary = property_summary(ui, k, &vals.join(", "));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icons::button(ui, Icon::Minus, BUTTON, false, tr("Delete property")).clicked() {
                     app.run("component.deleteProperty", json!({"id": owner, "name": k}));
                 }
                 edit_button(app, ui, owner, k);
             });
+            summary_editor(app, owner, k, &summary);
         });
-        // Its values on a line under the name, as text: they are edited in the window.
-        row(ui, 18.0, |ui| {
-            ui.add_space(INDENT);
-            let values = vals.join(", ");
-            let w = (ui.available_width() - widgets::PAD_RIGHT).max(0.0);
-            let (r, resp) = ui.allocate_exact_size(vec2(w, 16.0), Sense::hover());
-            let shown = widgets::elide(ui, &values, w);
-            ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, &shown, crate::theme::regular(11.0), t.text_secondary);
-            if shown != values {
-                resp.on_hover_text(&values);
-            }
-        });
-        drag.row(ui, i, header, header.with_max_y(ui.cursor().min.y.max(header.max.y)), || k.clone());
+        drag.row(ui, i, header, header, || k.clone());
     }
     if let Some((from, to)) = drag.finish(ui)
         && let Some((k, _)) = variants.get(from)
@@ -413,41 +458,27 @@ fn properties_ui(app: &mut FigApp, ui: &mut Ui, doc: &Document, owner: NodeId) {
         row(ui, 32.0, |ui| {
             let (ir, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
             icons::paint(ui.painter(), ir, type_icon(d), COMPONENT);
-            let name_w = name_width(ui, SHARED_W + BUTTON + widgets::GUTTER, 96.0);
-            if let Some(nn) = widgets::text_field(ui, Id::unique(("prop_name", owner, k.as_str())), k, name_w, tr("Name")) {
-                rename_property(app, owner, k, &nn);
-            }
-            match d {
+            let value = match d {
                 PropDef::Boolean { default } => {
-                    // As wide as the other defaults: a checkbox takes all the room, which the − needs.
-                    let label = if *default { tr("True") } else { tr("False") };
-                    if ui.allocate_ui(vec2(SHARED_W, widgets::FIELD_H), |ui| widgets::checkbox(ui, *default, label)).inner {
-                        app.run("component.editProperty", json!({"id": owner, "name": k, "default": !default}));
+                    if *default {
+                        tr("True").to_owned()
+                    } else {
+                        tr("False").to_owned()
                     }
                 }
-                PropDef::Text { default } => {
-                    if let Some(v) = widgets::text_field(ui, Id::unique(("prop_def", owner, k.as_str())), default, SHARED_W, tr("Default")) {
-                        app.run("component.editProperty", json!({"id": owner, "name": k, "default": v}));
-                    }
-                }
-                PropDef::InstanceSwap { default, .. } => {
-                    let label = doc.node(*default).map(|n| n.name.clone()).unwrap_or_else(|| tr("Missing").into());
-                    let resp = widgets::dropdown(ui, &label, SHARED_W, None);
-                    crate::a11y::combo(&resp, k, &label, crate::a11y::menu_open(&resp));
-                    // A file with many components (an icon library) scrolls instead of running off the screen.
-                    let all = || vec![(None, all_components(&comps))];
-                    if let Some(c) = component_menu(ui, &resp, 200.0, all, |c| c == *default).filter(|c| c != default) {
-                        app.run("component.editProperty", json!({"id": owner, "name": k, "default": c.0}));
-                    }
-                }
-                PropDef::Variant { .. } | PropDef::Slot { .. } => {}
-            }
+                PropDef::Text { default } => default.clone(),
+                PropDef::InstanceSwap { default, .. } => doc.node(*default).map(|n| n.name.clone()).unwrap_or_else(|| tr("Missing").into()),
+                PropDef::Slot { .. } => tr("Slot").into(),
+                PropDef::Variant { .. } => String::new(),
+            };
+            let summary = property_summary(ui, k, &value);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if icons::button(ui, Icon::Minus, BUTTON, false, tr("Delete property")).clicked() {
                     app.run("component.deleteProperty", json!({"id": owner, "name": k}));
                 }
                 edit_button(app, ui, owner, k);
             });
+            summary_editor(app, owner, k, &summary);
         });
     }
     // A lone main component too: Add variant makes it a set of itself and the new variant.
@@ -543,24 +574,33 @@ pub fn prop_edit_window(app: &mut FigApp, ctx: &egui::Context) {
     let hold = crate::popover::Hold { rects: &held, escape: crate::a11y::field_focused(ctx) };
     let closed = e.pop.show(ctx, crate::popover::Open::At(egui::pos2(x, e.button.min.y - 8.0)), hold, |ui| {
         let w = ui.available_width();
-        widgets::label(ui, tr("Name"), t.text_secondary);
-        if let Some(nn) = widgets::text_field(ui, Id::unique(("prop_edit_name", owner, name.as_str())), &name, w, tr("Name")) {
-            act = Some(PropAct::Rename(nn));
-        }
+        ui.horizontal(|ui| {
+            super::proto_panel::field_name(ui, tr("Name"));
+            if let Some(nn) = widgets::text_field(ui, Id::unique(("prop_edit_name", owner, name.as_str())), &name, ui.available_width(), tr("Name")) {
+                act = Some(PropAct::Rename(nn));
+            }
+        });
         ui.add_space(4.0);
         match &edited {
             Edited::Variant { values, default } => {
                 widgets::label(ui, tr("Default value (the top-left variant)"), t.text_secondary);
-                let resp = widgets::dropdown(ui, default, w, None);
-                crate::a11y::combo(&resp, tr("Default value (the top-left variant)"), default, crate::a11y::menu_open(&resp));
-                menu_popup(&resp).width(w).show(|ui| {
-                    for v in values {
-                        if menu_item(ui, v, "") {
-                            act = Some(PropAct::Default(json!(v)));
-                            ui.close();
-                        }
+                if let Some((on, off)) = boolean_variant_values(values) {
+                    let state = default == on;
+                    if variant_toggle(ui, &name, Some(state), on, off) {
+                        act = Some(PropAct::Default(json!(if state { off } else { on })));
                     }
-                });
+                } else {
+                    let resp = widgets::dropdown(ui, default, w, None);
+                    crate::a11y::combo(&resp, tr("Default value (the top-left variant)"), default, crate::a11y::menu_open(&resp));
+                    menu_popup(&resp).width(w).show(|ui| {
+                        for v in values {
+                            if menu_item(ui, v, "") {
+                                act = Some(PropAct::Default(json!(v)));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
                 ui.add_space(4.0);
                 widgets::label(ui, tr("Values"), t.text_secondary);
                 // Many values scroll, so the button under them stays on the screen.
@@ -596,15 +636,18 @@ pub fn prop_edit_window(app: &mut FigApp, ctx: &egui::Context) {
                         }
                     }
                     PropDef::InstanceSwap { default, .. } => {
-                        widgets::label(ui, tr("Default"), t.text_secondary);
-                        let label = doc.node(*default).map(|n| n.name.clone()).unwrap_or_else(|| tr("Missing").into());
-                        let resp = widgets::dropdown(ui, &label, w, None);
-                        crate::a11y::combo(&resp, &name, &label, crate::a11y::menu_open(&resp));
-                        // A file with many components (an icon library) scrolls instead of running off the screen.
-                        let all = || vec![(None, all_components(&comps))];
-                        if let Some(c) = component_menu(ui, &resp, w, all, |c| c == *default).filter(|c| c != default) {
-                            act = Some(PropAct::Default(json!(c.0)));
-                        }
+                        ui.horizontal(|ui| {
+                            super::proto_panel::field_name(ui, tr("Value"));
+                            let w = ui.available_width();
+                            let label = doc.node(*default).map(|n| n.name.clone()).unwrap_or_else(|| tr("Missing").into());
+                            let resp = widgets::dropdown(ui, &label, w, None);
+                            crate::a11y::combo(&resp, &name, &label, crate::a11y::menu_open(&resp));
+                            // A file with many components (an icon library) scrolls instead of running off the screen.
+                            let all = || vec![(None, all_components(&comps))];
+                            if let Some(c) = component_menu(ui, &doc, &resp, w, all, |c| c == *default).filter(|c| c != default) {
+                                act = Some(PropAct::Default(json!(c.0)));
+                            }
+                        });
                     }
                     PropDef::Variant { .. } | PropDef::Slot { .. } => {}
                 }
@@ -621,18 +664,15 @@ pub fn prop_edit_window(app: &mut FigApp, ctx: &egui::Context) {
                         k => trn("{n} preferred components", k, &[]),
                     };
                     let resp = widgets::dropdown(ui, &label, w, None).on_hover_text(tip);
-                    menu_popup(&resp).width(w.max(200.0)).show(|ui| {
-                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                            for (c, cname) in comps.iter().filter(|(c, _)| *c != owner && first != Some(*c)) {
-                                let on = preferred.contains(c);
-                                if menu_item(ui, &format!("{}{cname}", if on { "✓ " } else { "" }), "") {
-                                    act = Some(PropAct::Preferred(
-                                        preferred.iter().filter(|p| *p != c).map(|p| p.0).chain((!on).then_some(c.0)).collect(),
-                                    ));
-                                }
-                            }
-                        });
-                    });
+                    crate::a11y::combo(&resp, tr("Preferred components"), &label, crate::a11y::menu_open(&resp));
+                    let available = || {
+                        vec![(None, comps.iter().filter(|(c, _)| *c != owner && first != Some(*c)).map(|(c, name)| (*c, name.as_str())).collect())]
+                    };
+                    if let Some(c) = preferred_menu(ui, &doc, &resp, w, available, |c| preferred.contains(&c)) {
+                        act = Some(PropAct::Preferred(
+                            preferred.iter().filter(|p| **p != c).map(|p| p.0).chain((!preferred.contains(&c)).then_some(c.0)).collect(),
+                        ));
+                    }
                 }
             }
         }
@@ -949,7 +989,7 @@ fn instance_ui(app: &mut FigApp, ui: &mut Ui, doc: &Document, n: &Node) {
         let w = (ui.available_width() - 32.0).max(80.0);
         let resp = widgets::dropdown(ui, &comp_name, w, Some(Icon::Instance)).on_hover_text(tr("Swap instance"));
         let current = |c: NodeId| Some(c) == set || c == *component;
-        if let Some(c) = component_menu(ui, &resp, w.max(200.0), || by_page(doc, &comps), current).filter(|c| !current(*c)) {
+        if let Some(c) = component_menu(ui, doc, &resp, w.max(200.0), || by_page(doc, &comps), current).filter(|c| !current(*c)) {
             app.run("instance.swap", json!({"ids": [id], "component": c.0}));
         }
         if missing {
@@ -1097,10 +1137,21 @@ fn instance_props(app: &mut FigApp, ui: &mut Ui, doc: &Document, ids: &[NodeId],
     // Variant properties.
     for SharedVariantProp { name: k, values: vals, current } in variants {
         row(ui, 32.0, |ui| {
-            prop_label(ui, &k, Icon::ComponentSet);
+            let boolean = boolean_variant_values(&vals);
+            prop_label(ui, &k, if boolean.is_some() { Icon::Eye } else { Icon::ComponentSet });
             let w = ui.available_width().max(60.0);
             // A string variable naming one of the values can choose it.
             crate::variable_ui::bindable(app, ui, ids, &format!("{PROP_BINDING}{k}"), VariableType::String, w, |app, ui| {
+                if let Some((on, off)) = boolean {
+                    let state = current.as_deref().map(|v| v == on);
+                    if variant_toggle(ui, &k, state, on, off) {
+                        app.run(
+                            "instance.setProperties",
+                            json!({"ids": ids, "properties": {k.clone(): if state.unwrap_or(false) { off } else { on }}}),
+                        );
+                    }
+                    return;
+                }
                 let resp = widgets::dropdown(ui, current.as_deref().unwrap_or(tr("Mixed")), w, None);
                 menu_popup(&resp).show(|ui| {
                     for v in &vals {
@@ -1193,12 +1244,9 @@ pub(crate) fn swap_dropdown(
         }
     };
     // Picking the current component picks nothing.
-    let picked = component_menu(ui, &resp, 200.0, groups, |c| cur == Some(c)).filter(|c| cur != Some(*c));
+    let picked = component_menu(ui, doc, &resp, 200.0, groups, |c| cur == Some(c)).filter(|c| cur != Some(*c));
     (resp, picked)
 }
-
-/// A component menu's groups: a heading (or none) and its components (id, name).
-type CompGroups<'a> = Vec<(Option<&'a str>, Vec<(NodeId, &'a str)>)>;
 
 /// `comps` under their pages' names (they come page by page).
 fn by_page<'a>(doc: &'a Document, comps: &'a [(NodeId, String)]) -> CompGroups<'a> {
@@ -1220,126 +1268,6 @@ fn by_page<'a>(doc: &'a Document, comps: &'a [(NodeId, String)]) -> CompGroups<'
 /// `comps` as one group's components.
 fn all_components(comps: &[(NodeId, String)]) -> Vec<(NodeId, &str)> {
     comps.iter().map(|(c, n)| (*c, n.as_str())).collect()
-}
-
-/// The tallest a component menu is, its search field included; its list scrolls past that.
-const COMP_MENU_HEIGHT: f32 = 360.0;
-
-/// What a component menu's search found this frame.
-struct CompSearch<'a> {
-    /// The groups with the components whose names match (groups left empty dropped).
-    groups: CompGroups<'a>,
-    /// The match Up and Down are on (counted across the groups), and whether they moved it now.
-    hi: Option<usize>,
-    moved: bool,
-    /// The component Enter picked.
-    entered: Option<NodeId>,
-}
-
-/// The menu `field` opens, at least `width` wide, listing `groups` (made only while it is open)
-/// under a search field that takes the keyboard when the menu opens and filters the components by
-/// name as you type. Up and Down step through the matches and Enter picks the one they are on (or
-/// the first); Escape clears the search, then closes the menu. `checked` components are ticked.
-/// The component picked.
-fn component_menu<'a>(
-    ui: &Ui,
-    field: &egui::Response,
-    width: f32,
-    groups: impl FnOnce() -> CompGroups<'a>,
-    checked: impl Fn(NodeId) -> bool,
-) -> Option<NodeId> {
-    let opened = field.clicked();
-    crate::combo_menu::Menu::new(ui, field)
-        .height(COMP_MENU_HEIGHT)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .style(crate::right::menu_style)
-        .show_ui_with_header(
-            |ui| comp_search(ui, field.id, width, opened, groups()),
-            |ui, found| found.entered.or_else(|| comp_rows(ui, &found, &checked)),
-        )
-        .flatten()
-}
-
-/// A component menu's search field over `groups`, and what it matches.
-fn comp_search<'a>(ui: &mut Ui, field: Id, width: f32, opened: bool, groups: CompGroups<'a>) -> CompSearch<'a> {
-    ui.set_min_width(width);
-    let state = field.with("comp_search");
-    let (mut q, mut hi): (String, Option<usize>) = if opened { Default::default() } else { ui.data(|d| d.get_temp(state)).unwrap_or_default() };
-    let before = q.clone();
-    // Taken before the search field sees them (it would move its cursor, or give up the keyboard).
-    let (step, enter) = ui.input_mut(|i| {
-        if !q.is_empty() && i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
-            q.clear();
-        }
-        let down = i.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) as i64;
-        (down - i.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) as i64, i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
-    });
-    let r = ui.add(
-        egui::TextEdit::singleline(&mut q)
-            .id(field.with("comp_query"))
-            // Escape clears the search (above) and keeps the keyboard here; with nothing to clear it closes the menu.
-            .event_filter(egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, tab: false, escape: true })
-            .hint_text(tr("Search"))
-            .desired_width(ui.available_width())
-            .font(crate::theme::regular(11.5)),
-    );
-    widgets::select_all_on_focus(ui, &r, &q);
-    if opened {
-        r.request_focus();
-    }
-    let ql = q.trim().to_lowercase();
-    let groups: CompGroups<'a> = groups
-        .into_iter()
-        .map(|(h, cs)| (h, cs.into_iter().filter(|(_, n)| n.to_lowercase().contains(&ql)).collect::<Vec<_>>()))
-        .filter(|(_, cs)| !cs.is_empty())
-        .collect();
-    let n = groups.iter().map(|(_, cs)| cs.len()).sum::<usize>();
-    // A new search (or one cleared) starts again from the top.
-    if q != before || n == 0 {
-        hi = None;
-    }
-    let moved = step != 0 && n > 0;
-    if moved {
-        let at = hi.map_or(if step > 0 { -1 } else { n as i64 }, |h| h as i64) + step;
-        hi = usize::try_from(at.clamp(0, n as i64 - 1)).ok();
-    }
-    let entered = enter.then(|| groups.iter().flat_map(|(_, cs)| cs).nth(hi.unwrap_or(0)).map(|(c, _)| *c)).flatten();
-    if entered.is_some() {
-        ui.close();
-    }
-    ui.data_mut(|d| d.insert_temp(state, (q, hi)));
-    CompSearch { groups, hi, moved, entered }
-}
-
-/// A component menu's rows for what its search `found` (the one Up and Down are on lit); the
-/// component clicked.
-fn comp_rows(ui: &mut Ui, found: &CompSearch, checked: &impl Fn(NodeId) -> bool) -> Option<NodeId> {
-    let t = Tokens::get(ui.ctx());
-    if found.groups.is_empty() {
-        widgets::label(ui, tr("No matching components"), t.text_tertiary);
-        return None;
-    }
-    let mut picked = None;
-    let mut k = 0;
-    for (heading, comps) in &found.groups {
-        if let Some(h) = heading {
-            ui.label(egui::RichText::new(*h).font(semibold(11.0)).color(t.text_secondary));
-        }
-        for (c, name) in comps {
-            let lit = found.hi == Some(k);
-            k += 1;
-            let label = if checked(*c) { format!("✓ {name}") } else { (*name).to_string() };
-            let resp = crate::right::menu_row_lit(ui, &label, lit);
-            if lit && found.moved {
-                resp.scroll_to_me(None);
-            }
-            if resp.clicked() {
-                picked = Some(*c);
-                ui.close();
-            }
-        }
-    }
-    picked
 }
 
 fn prop_label(ui: &mut Ui, name: &str, icon: Icon) {

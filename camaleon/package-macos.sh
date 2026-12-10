@@ -26,6 +26,8 @@ verify_package() {
     [ "$(/usr/bin/plutil -extract LSEnvironment.FIGCRAFT_MANAGED_UPDATES raw "$plist")" = 1 ] ||
         fail "El paquete no tiene actualizaciones administradas: $1"
     /usr/bin/codesign --verify --deep --strict "$1"
+    [ -x "$1/Contents/MacOS/figcraft-cli" ] || fail 'El paquete no incluye el cliente MCP de Camaleón.'
+    [ -x "$1/Contents/MacOS/figcraft-codex-mcp" ] || fail 'El paquete no incluye el punto de entrada de Codex.'
 }
 
 if [ "${1:-}" = --install ] && [ "$#" -eq 2 ]; then
@@ -82,16 +84,20 @@ version=$(/usr/bin/awk '
 ' "$repo/Cargo.toml")
 [ -n "$version" ] || fail 'No se encontró la versión de FigCraft en Cargo.toml.'
 
-(cd "$repo" && cargo build --locked -p figcraft --target-dir "$repo/target")
+(cd "$repo" && cargo build --locked --release -p figcraft -p figcraft-cli --target-dir "$repo/target")
 /bin/mkdir -p "$artifacts"
 build=$(/usr/bin/mktemp -d "$artifacts/build.XXXXXX")
 app="$build/$app_name"
 /bin/mkdir -p "$app/Contents/MacOS"
-/usr/bin/install -m 755 "$repo/target/debug/figcraft" "$app/Contents/MacOS/figcraft"
+/usr/bin/install -m 755 "$repo/target/release/figcraft" "$app/Contents/MacOS/figcraft"
+/usr/bin/install -m 755 "$repo/target/release/figcraft-cli" "$app/Contents/MacOS/figcraft-cli"
+/usr/bin/install -m 755 "$repo/camaleon/mcp.sh" "$app/Contents/MacOS/figcraft-codex-mcp"
 /usr/bin/ditto "$template/Resources" "$app/Contents/Resources"
 /usr/bin/install -m 644 "$template/Info.plist" "$app/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleShortVersionString -string "${version%%-*}" "$app/Contents/Info.plist"
 /usr/bin/plutil -insert LSEnvironment.FIGCRAFT_CONFIG_DIR -string "$profile" "$app/Contents/Info.plist"
+/usr/bin/codesign --force --sign - --timestamp=none "$app/Contents/MacOS/figcraft-cli"
+/usr/bin/codesign --force --sign - --timestamp=none "$app/Contents/MacOS/figcraft-codex-mcp"
 /usr/bin/codesign --force --sign - --timestamp=none "$app"
 verify_package "$app"
 printf '%s\n' "$app"

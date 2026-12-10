@@ -6,6 +6,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+pub const CODEX_DEFAULT_MODEL: &str = "gpt-6.1-sol";
+
 /// Which wire dialect a provider speaks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -210,6 +212,10 @@ impl Provider {
     pub fn from_cli(cli: &CliPreset) -> Self {
         let mut p = Self::new(cli.name, cli.kind, "");
         p.models = cli.models.iter().map(|m| m.to_string()).collect();
+        if cli.kind == ApiKind::Codex {
+            p.model = CODEX_DEFAULT_MODEL.into();
+            p.reasoning = Reasoning::Low;
+        }
         p
     }
 }
@@ -418,6 +424,12 @@ impl AgentsFile {
         };
         match serde_json::from_slice::<Self>(&bytes) {
             Ok(mut f) => {
+                for p in &mut f.providers {
+                    if p.kind == ApiKind::Codex && p.model.trim().is_empty() {
+                        p.model = CODEX_DEFAULT_MODEL.into();
+                        p.reasoning = Reasoning::Low;
+                    }
+                }
                 if f.active >= f.providers.len() {
                     f.active = 0;
                 }
@@ -509,6 +521,32 @@ mod tests {
         assert!(p.ready());
         assert!(p.kind.is_cli());
         assert!(!p.models.is_empty());
+    }
+
+    #[test]
+    fn codex_defaults_and_explicit_choices_survive_loading() {
+        let preset = SUBSCRIPTIONS.iter().find(|p| p.kind == ApiKind::Codex).unwrap();
+        let default = Provider::from_cli(preset);
+        assert_eq!(default.model, CODEX_DEFAULT_MODEL);
+        assert_eq!(default.reasoning, Reasoning::Low);
+        let path = std::env::temp_dir().join(format!("figcraft-codex-preferences-{}.json", std::process::id()));
+        let mut settings = AgentsFile { providers: vec![default], ..Default::default() };
+        settings.save(Some(&path)).unwrap();
+        let (loaded, error) = AgentsFile::load(Some(&path));
+        assert_eq!(error, None);
+        assert_eq!(loaded.providers[0].reasoning, Reasoning::Low);
+        settings.providers[0].model = "account-premium-model".into();
+        settings.providers[0].reasoning = Reasoning::High;
+        settings.save(Some(&path)).unwrap();
+        let (loaded, _) = AgentsFile::load(Some(&path));
+        assert_eq!(loaded.providers[0].model, "account-premium-model");
+        assert_eq!(loaded.providers[0].reasoning, Reasoning::High);
+        settings.providers[0].model.clear();
+        settings.save(Some(&path)).unwrap();
+        let (loaded, _) = AgentsFile::load(Some(&path));
+        assert_eq!(loaded.providers[0].model, CODEX_DEFAULT_MODEL, "old empty defaults do not inherit a stale global Codex model");
+        assert_eq!(loaded.providers[0].reasoning, Reasoning::Low);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

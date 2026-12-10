@@ -281,6 +281,9 @@ pub struct McpArgs {
     /// Never use the open app: a session without a window, confined to the automation roots
     #[arg(long, conflicts_with_all = ["attach", "when_closed"])]
     pub headless: bool,
+    /// Refuse to start if agents cannot use the app, instead of silently serving an empty session
+    #[arg(long, conflicts_with_all = ["headless", "attach"])]
+    pub require_live: bool,
     /// While agents may use FigCraft but it is closed: start it, serve a headless session, or fail
     /// (default: the app's When FigCraft is closed setting)
     #[arg(long, value_name = "launch|headless|error", value_parser = when_closed, conflicts_with = "attach")]

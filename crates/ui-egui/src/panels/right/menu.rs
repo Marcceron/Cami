@@ -177,12 +177,6 @@ pub fn menu_row(ui: &mut Ui, label: &str, shortcut: &str, art_w: f32, art: impl 
     lit_row(ui, label, shortcut, art_w, 0.0, art, false)
 }
 
-/// A plain menu row highlighted when `lit`, as if hovered: the row Up and Down are on in a menu
-/// whose search field keeps the keyboard.
-pub(crate) fn menu_row_lit(ui: &mut Ui, label: &str, lit: bool) -> egui::Response {
-    lit_row(ui, label, "", 0.0, 0.0, |_, _, _| {}, lit)
-}
-
 fn lit_row(
     ui: &mut Ui,
     label: &str,

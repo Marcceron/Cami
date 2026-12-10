@@ -122,6 +122,9 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
             on_screen.image(tex.tex.id(), r, uv, Color32::WHITE.gamma_multiply(f.to_alpha));
         }
     }
+    if p.anim.is_none() {
+        p.anim_renderer.clear();
+    }
     // Finished closing animations go (after drawing, so they stayed paired with the layout).
     p.closing.retain(|(at, o)| now - at < o.dur);
     // Hotspot flash after a click on nothing.
@@ -137,7 +140,8 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
 }
 
 /// One frame of a Smart Animate at eased progress `e`, drawn from both screens; whether it drew.
-/// A frame that renders slowly lowers the next ones' resolution, and the transition's clock starts
+/// Native resolution is preserved by default. In performance mode, a slow frame lowers the next
+/// frames' resolution. The transition's clock starts
 /// once its first frame is ready.
 fn smart_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, l: &Layout, e: f64, now: f64) -> bool {
     let Some(a) = &p.anim else { return false };
@@ -145,17 +149,22 @@ fn smart_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, 
     #[cfg(not(target_arch = "wasm32"))]
     let t0 = std::time::Instant::now();
     let tmp = smart_interpolate(&a.from_doc, a.from_frame, &l.disp, p.current, e);
-    let bounds = figcraft_render::export_bounds(&tmp, p.current);
-    // Both screens' layers are rendered every frame: at the full device resolution a heavy pair
-    // takes long enough that a quick motion (a spring settles most of its travel in a fraction of a
-    // second) would show only a frame or two of it. The in-between frames come at the resolution
-    // that renders in time; the screen it lands on is drawn sharp.
-    let detail = p.anim_detail;
+    let bounds = figcraft_render::export_bounds(&tmp, p.current).and_then(|bounds| {
+        let visible = l.screen.intersect(painter.clip_rect());
+        if !visible.is_positive() {
+            return None;
+        }
+        let (a, b) = (l.place.page(visible.min), l.place.page(visible.max));
+        let crop = bounds.intersect(figcraft_geom::Rect::new(a.x, a.y, b.x, b.y));
+        (crop.width() > 0.0 && crop.height() > 0.0).then_some(crop)
+    });
+    // Crop before applying the texture budget so a long page does not sacrifice visible detail.
+    // Quality mode keeps the native pixel scale; performance mode may trade resolution for time.
+    let detail = if p.view.high_quality_animation { 1.0 } else { p.anim_detail };
     let mut drawn = false;
     if let Some(b) = bounds
-        && let Some(pix) = figcraft_render::render_node(&tmp, p.current, texture_scale(ctx, b, px) * detail)
+        && let Some((img, b)) = frame_image(p, tmp, b, texture_scale(ctx, b, px) * detail, now)
     {
-        let img = crate::render_worker::screen_image(&pix, tmp.color_profile);
         #[cfg(test)]
         p.uploaded.push((None, img.clone()));
         let tex = match &mut p.anim_tex {
@@ -197,6 +206,34 @@ fn smart_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, 
         }
     }
     drawn
+}
+
+/// Reuse the static parts of a prototype instead of rasterising the entire screen every frame.
+/// Animated image fills use the timed renderer; retained view rendering handles static artwork.
+pub(super) fn frame_image(
+    p: &mut Presenter,
+    doc: figcraft_doc::Document,
+    bounds: figcraft_geom::Rect,
+    scale: f64,
+    now: f64,
+) -> Option<(egui::ColorImage, figcraft_geom::Rect)> {
+    let id = p.current;
+    if figcraft_render::images::animation_clock(&doc, id, now).is_some() {
+        p.anim_renderer.clear();
+        let pix = figcraft_render::render_area_at(&doc, &[id], bounds, scale, now)?;
+        return Some((crate::render_worker::screen_image(&pix, doc.color_profile), bounds));
+    }
+    let page = doc.page_of(id)?;
+    let profile = doc.color_profile;
+    let (w, h) = figcraft_render::area_pixels(bounds, scale);
+    let view = figcraft_render::View { origin: (bounds.x0, bounds.y0), scale, width: w as u32, height: h as u32 };
+    let opts = figcraft_render::Options { background: Some(figcraft_color::Color::TRANSPARENT), solo: Some(id), ..Default::default() };
+    let (view, pixels, work) = p.anim_renderer.render(&std::sync::Arc::new(doc), page, &view, &opts)?;
+    #[cfg(test)]
+    p.anim_work.push(work);
+    #[cfg(not(test))]
+    let _ = work;
+    Some((crate::render_worker::screen_image(pixels, profile), view.page_rect()))
 }
 
 /// Milliseconds a smart-animate frame may take to build and render, so the transition plays at

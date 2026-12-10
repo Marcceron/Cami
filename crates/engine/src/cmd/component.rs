@@ -257,7 +257,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "instance.setProperties",
             "Set instance properties",
-            "{ids?, properties {name: value}} (variant properties switch variants)",
+            "{ids?, properties {name: value}} (variant properties switch variants; a two-value On/Off property also accepts a boolean, preserving its original value names)",
             true,
             set_props
         ),

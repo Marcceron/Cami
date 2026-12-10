@@ -130,6 +130,7 @@ impl Presenter {
             "deviceFrame": self.view.device_frame,
             "comments": self.view.comments,
             "hotspotHints": self.view.hotspot_hints,
+            "highQualityAnimation": self.view.high_quality_animation,
             "hotspots": self.hot.iter().map(|(id, r)| json!({"id": id, "rect": [r.min.x, r.min.y, r.max.x, r.max.y]})).collect::<Vec<_>>(),
             "hotspotFlash": self.flash_until > self.clock,
             "waiting": self.waiting.len(),

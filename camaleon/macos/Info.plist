@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.20.0</string>
 	<key>CFBundleVersion</key>
-	<string>11</string>
+	<string>22</string>
 	<key>LSEnvironment</key>
 	<dict>
 		<key>FIGCRAFT_MANAGED_UPDATES</key>
@@ -29,5 +29,53 @@
 	</dict>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>FigCraft Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>CamaleonDocument</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>ai.storyteller.figcraft.document</string>
+			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>figcraft</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>ai.storyteller.figcraft.document</string>
+			<key>UTTypeDescription</key>
+			<string>FigCraft Document</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeIconFile</key>
+			<string>CamaleonDocument</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>figcraft</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-figcraft</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>

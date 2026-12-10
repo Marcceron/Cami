@@ -259,6 +259,8 @@ pub struct PresentView {
     pub comments: bool,
     /// A click where nothing reacts flashes the hotspots (the layers with interactions).
     pub hotspot_hints: bool,
+    /// Keep animated frames at native resolution; disable to adapt resolution on slow hardware.
+    pub high_quality_animation: bool,
     /// A panel beside the prototype shows the Inspect properties of the layer under the pointer.
     pub inspect: bool,
     /// Hide UI: the bar above the prototype and the navigation bar under it are gone, so the
@@ -268,7 +270,15 @@ pub struct PresentView {
 
 impl Default for PresentView {
     fn default() -> Self {
-        Self { scale: PresentScale::Fit, device_frame: true, comments: false, hotspot_hints: true, inspect: false, hide_ui: false }
+        Self {
+            scale: PresentScale::Fit,
+            device_frame: true,
+            comments: false,
+            hotspot_hints: true,
+            high_quality_animation: true,
+            inspect: false,
+            hide_ui: false,
+        }
     }
 }
 
@@ -335,6 +345,10 @@ pub struct Presenter {
     scroll_anim: Option<ScrollAnim>,
     anim: Option<Anim>,
     anim_tex: Option<egui::TextureHandle>,
+    /// Keep unchanged pixels between smart animation frames.
+    anim_renderer: figcraft_render::Retained,
+    #[cfg(test)]
+    anim_work: Vec<figcraft_render::Work>,
     /// The fraction of the device resolution smart-animate frames are rendered at, so a heavy
     /// frame still renders within [`draw::ANIM_FRAME_MS`] and the motion keeps its in-between
     /// frames (see [`draw::next_anim_detail`]). Kept from one transition to the next.
@@ -459,6 +473,9 @@ impl Presenter {
             scroll_anim: None,
             anim: None,
             anim_tex: None,
+            anim_renderer: figcraft_render::Retained::default(),
+            #[cfg(test)]
+            anim_work: Vec::new(),
             anim_detail: 1.0,
             #[cfg(test)]
             anim_cost: None,

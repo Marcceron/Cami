@@ -3,6 +3,7 @@ pub mod arc_handles;
 pub mod booleans;
 pub mod distance;
 pub mod drop;
+pub(crate) mod grid_drag;
 pub mod guides;
 pub mod image_hit;
 pub mod rotation_origin;

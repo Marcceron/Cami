@@ -182,6 +182,48 @@ fn vertical_auto_layout_layers_follow_the_canvas_before_and_after_a_drop() {
 }
 
 #[test]
+fn grid_canvas_drags_and_layer_drags_keep_the_same_reading_order() {
+    let mut s = Session::new();
+    let frame = id(s
+        .execute("frame.create", &json!({"width": 300, "height": 180, "props": {"layout": "grid", "gridColumns": 3, "gridRows": 2, "gap": 12}}))
+        .unwrap());
+    let kids: Vec<_> = (0..6)
+        .map(|i| id(s.execute("shape.rectangle", &json!({"parent": frame, "name": format!("Card {i}"), "width": 70, "height": 50})).unwrap()))
+        .collect();
+    for (i, child) in kids.iter().enumerate() {
+        s.execute("node.set", &json!({"id": child, "props": {"gridColumn": i % 3, "gridRow": i / 3}})).unwrap();
+    }
+    s.doc_mut().unwrap().get_mut(frame).unwrap().children.reverse();
+    s.execute("select.none", &json!({})).unwrap();
+    let mut u = Ui::new(s);
+    u.app.ui.expanded.insert(frame);
+    crate::canvas_drag_tests::settle(&mut u);
+    for pair in kids.windows(2) {
+        assert!(u.row_at(pair[0]).y < u.row_at(pair[1]).y, "the grid appears in reading order in Layers");
+    }
+    let screen = |u: &Ui, child| {
+        let p = u.app.session.doc().unwrap().world_bounds(child).unwrap().center();
+        u.app.to_screen(p.x, p.y)
+    };
+    let (from, to) = (screen(&u, kids[0]), screen(&u, kids[5]));
+    u.drag_to(from, to);
+    u.button(to, false);
+    let expected = vec![kids[1], kids[2], kids[3], kids[4], kids[5], kids[0]];
+    assert_eq!(u.app.session.doc().unwrap().node(frame).unwrap().children, expected);
+    for pair in expected.windows(2) {
+        assert!(u.row_at(pair[0]).y < u.row_at(pair[1]).y, "canvas drags reorder the displayed layer rows too");
+    }
+    let (last, first) = (u.row_at(kids[0]), u.row_at(kids[1]));
+    let above = first - vec2(0.0, 4.0);
+    u.drag_to(last, above);
+    u.button(above, false);
+    assert_eq!(u.app.session.doc().unwrap().node(frame).unwrap().children, kids);
+    let a = u.app.session.doc().unwrap().world_bounds(kids[0]).unwrap();
+    let b = u.app.session.doc().unwrap().world_bounds(kids[1]).unwrap();
+    assert!(a.x0 < b.x0 && (a.y0 - b.y0).abs() < 1.0, "a Layers drag also moves the item to the first grid cell");
+}
+
+#[test]
 fn grouped_drop_between_vertical_and_stacked_rows_keeps_the_visible_order() {
     for source_vertical in [true, false] {
         let mut s = Session::new();

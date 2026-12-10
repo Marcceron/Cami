@@ -327,6 +327,10 @@ fn options_menu(
         p.view.device_frame = !p.view.device_frame;
         ui.close();
     }
+    if menu_check(ui, p.view.high_quality_animation, tr("High quality animation"), "") {
+        p.view.high_quality_animation = !p.view.high_quality_animation;
+        ui.close();
+    }
     if menu_check(ui, p.view.hotspot_hints, tr("Show hotspot hints"), "") {
         p.view.hotspot_hints = !p.view.hotspot_hints;
         ui.close();

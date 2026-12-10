@@ -213,6 +213,9 @@ fn mcp_plan(a: &McpArgs, allowed: &dyn Fn(&std::path::Path) -> bool) -> CliResul
                 consent: Box::new(live::allows),
             }))
         }
+        _ if a.require_live => Err(CliError::Usage(
+            "AI agents are off: enable Preferences > AI agents > Let AI agents use this window, or ArtCraft Launcher > Settings > AI agents when the suite's AI-MCP flag is on".into(),
+        )),
         _ => Ok(McpPlan::Headless(roots)),
     }
 }
@@ -385,6 +388,7 @@ mod mcp_roots_tests {
         McpArgs {
             attach: attach.map(str::to_string),
             headless,
+            require_live: false,
             when_closed: None,
             timeout: None,
             automation_allow_servers: Vec::new(),
@@ -415,6 +419,13 @@ mod mcp_roots_tests {
         let (read, write) = ([at("in")], [at("out"), at("more")]);
         let (read, write) = (read.each_ref().map(String::as_str), write.each_ref().map(String::as_str));
         assert!(matches!(mcp_plan(&args(None, false, &read, &write), &off), Ok(McpPlan::Headless(_))));
+        let mut required = args(None, false, &read, &write);
+        required.require_live = true;
+        assert!(matches!(mcp_plan(&required, &off), Err(CliError::Usage(_))), "a configured window connection must not silently become headless");
+        assert!(
+            matches!(mcp_plan(&required, &on), Ok(McpPlan::Live(_))),
+            "the native consent rule supports both the launcher and the app's own switch"
+        );
         // Needs a settings folder to find the app in; every test machine has a platform folder.
         let Ok(McpPlan::Live(live)) = mcp_plan(&args(None, false, &read, &write), &on) else { panic!("live") };
         assert_eq!(live.read_roots, [dir.join("in")]);

@@ -493,10 +493,13 @@ pub(super) fn input(app: &mut FigApp, ui: &mut Ui, resp: &egui::Response) -> boo
     }
 }
 
-/// A marker or highlighter stroke resting under the held button turns into a shape after a moment
-/// (#2641): a frame then sends the move that does it, though the pointer is still.
+/// Wake a held pointer when its ink hold or intentional nesting delay expires. A static pointer
+/// otherwise produces no input, but these two gestures still need one move at their deadline.
 fn frame_for_ink_hold(app: &FigApp, ctx: &egui::Context) {
     if let Some(wait) = app.session.ink_hold_wait() {
+        ctx.request_repaint_after(wait);
+    }
+    if let Some(wait) = app.session.nesting_hover_wait() {
         ctx.request_repaint_after(wait);
     }
 }

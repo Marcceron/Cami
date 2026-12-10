@@ -80,7 +80,15 @@ fn swap_default(u: &Ui, button: NodeId) -> Option<NodeId> {
 /// The default's dropdown on the "Icon" property row, scrolled into view in the Design panel.
 pub(crate) fn default_combo(u: &mut Ui) -> Option<Node> {
     for _ in 0..20 {
-        let combo = tree(u).into_iter().find(|n| n.role() == Role::ComboBox && n.label() == Some("Icon"))?;
+        let nodes = tree(u);
+        let combo = if let Some(combo) = nodes.iter().find(|n| n.role() == Role::ComboBox && n.label() == Some("Icon")) {
+            combo.clone()
+        } else {
+            let summary = nodes.iter().find(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Icon · ")))?;
+            click(u, centre(summary));
+            u.frame(vec![]);
+            tree(u).into_iter().find(|n| n.role() == Role::ComboBox && n.label() == Some("Icon"))?
+        };
         if centre(&combo).y < 860.0 {
             return Some(combo);
         }

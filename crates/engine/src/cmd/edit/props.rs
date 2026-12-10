@@ -316,6 +316,9 @@ pub(super) fn reparent(s: &mut Session, p: &Value, cmd: &str, keep_order: bool) 
     let doc = s.doc_mut()?;
     let roots = roots(doc, &ids);
     let ids = if keep_order { roots } else { z_sorted(doc, &roots) };
+    if keep_order {
+        crate::canvas::grid_drag::follow_cells(doc, parent)?;
+    }
     // `index` is where the first moved layer ends up among the parent's children (bottom first),
     // counted after the move, the way `node.reorder` counts it. The layers land together, keeping
     // their order, under the sibling that stays put and ends up just after them (none: on top).
@@ -324,6 +327,9 @@ pub(super) fn reparent(s: &mut Session, p: &Value, cmd: &str, keep_order: bool) 
         // Counted with the layer still in place, as `reparent` expects.
         let at = above.and_then(|a| doc.node(parent)?.children.iter().position(|c| *c == a));
         doc.reparent(*i, parent, at)?;
+    }
+    if keep_order {
+        crate::canvas::grid_drag::follow_layers(doc, parent)?;
     }
     ok()
 }

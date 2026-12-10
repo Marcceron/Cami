@@ -544,6 +544,10 @@ mod tests {
             let t = f64::from(k) / 6.0;
             u.frame(vec![egui::Event::PointerMoved(to(&u, (start.0 + (inside.0 - start.0) * t, start.1 + (inside.1 - start.1) * t)))]);
         }
+        assert_ne!(u.app.session.ds().unwrap().doc.node(free).and_then(|n| n.parent), Some(f), "passing over the row does not nest immediately");
+        // This test deliberately enters the row, so keep the pointer over it for the nesting hold.
+        std::thread::sleep(std::time::Duration::from_millis(3100));
+        u.frame(vec![]);
         let ds = u.app.session.ds().unwrap();
         assert_eq!(ds.doc.node(free).and_then(|n| n.parent), Some(f), "the preview put it in the row");
         // Back out where it came from, before the room it made has closed.

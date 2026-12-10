@@ -709,7 +709,9 @@ fn editor_popover(app: &mut FigApp, ctx: &egui::Context, popover: InteractionPop
                 egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(max_h).min_scrolled_height(max_h).show(ui, |ui| {
                     trigger_rows(app, ui, doc, node, k, it);
                     widgets::separator(ui);
-                    widgets::sublabels(ui, if it.actions.len() > 1 { tr("Actions") } else { tr("Action") }, None);
+                    if it.actions.len() > 1 {
+                        widgets::sublabels(ui, tr("Actions"), None);
+                    }
                     let cx = Cx { doc, page, node, k };
                     crate::proto_editor::action_list(app, ui, &cx, &it.actions, &[]);
                     if figcraft_doc::proto::walk(&it.actions).any(animates) {
@@ -746,8 +748,8 @@ fn capturing(ctx: &egui::Context) -> bool {
 /// and controller-button selection, patching the interaction.
 fn trigger_rows(app: &mut FigApp, ui: &mut Ui, doc: &Document, node: NodeId, k: usize, it: &Interaction) {
     let t = Tokens::get(ui.ctx());
-    widgets::sublabels(ui, tr("Trigger"), None);
     row(ui, 32.0, |ui| {
+        field_name(ui, tr("Trigger"));
         let resp = widgets::dropdown(ui, tr(trigger_kind(&it.trigger)), ui.available_width(), None);
         menu_popup(&resp).show(|ui| {
             // Video triggers only where there's a video.
@@ -919,8 +921,8 @@ where
     Make: Fn(NodeId) -> Action,
 {
     let DestinationPicker { doc, options, current: cur, label, make, slot } = picker;
-    widgets::sublabels(ui, label, None);
     row(ui, 32.0, |ui| {
+        field_name(ui, label);
         let text = cur.map(|d| name_of(doc, d)).unwrap_or_else(|| tr("None").into());
         let resp = widgets::dropdown(ui, &text, ui.available_width(), Some(Icon::Frame));
         menu_popup(&resp).show(|ui| {
@@ -1169,8 +1171,8 @@ pub(crate) fn action_fields(app: &mut FigApp, ui: &mut Ui, doc: &Document, page:
 /// custom easing fields, plus an animated curve preview.
 fn animation_rows(app: &mut FigApp, ui: &mut Ui, node: NodeId, k: usize, it: &Interaction) {
     let t = Tokens::get(ui.ctx());
-    widgets::sublabels(ui, tr("Animation"), None);
     row(ui, 32.0, |ui| {
+        field_name(ui, tr("Animation"));
         let resp = widgets::dropdown(ui, tr(it.transition.label()), ui.available_width(), None);
         menu_popup(&resp).show(|ui| {
             for (i, l) in TRANSITIONS.iter().enumerate() {
@@ -1199,7 +1201,8 @@ fn animation_rows(app: &mut FigApp, ui: &mut Ui, node: NodeId, k: usize, it: &In
     }
     if !matches!(it.transition, Transition::Instant) {
         row(ui, 32.0, |ui| {
-            let resp = widgets::dropdown(ui, tr(it.easing.label()), ui.available_width() - 80.0, None);
+            field_name(ui, tr("Easing"));
+            let resp = widgets::dropdown(ui, tr(it.easing.label()), ui.available_width(), None);
             menu_popup(&resp).width(220.0).show(|ui| {
                 let custom = [Easing::CUSTOM_BEZIER, Easing::CUSTOM_SPRING];
                 for (i, e) in Easing::ALL.iter().chain(custom.iter()).enumerate() {
@@ -1222,14 +1225,23 @@ fn animation_rows(app: &mut FigApp, ui: &mut Ui, node: NodeId, k: usize, it: &In
                     }
                 }
             });
+        });
+        row(ui, 32.0, |ui| {
+            field_name(ui, tr("Duration"));
             if it.easing.is_spring() {
                 // A spring plays until it settles: its duration follows from its settings.
                 let ms = format!("{:.0} ms", it.easing.seconds(it.duration_ms) * 1000.0);
                 ui.label(egui::RichText::new(ms).font(regular(11.0)).color(t.text_secondary))
                     .tip(tr("A spring plays until it settles: its mass, stiffness and damping set how long"));
-            } else if let Some(e) =
-                widgets::number_field(ui, Id::unique(("proto_dur", node, k)), Lead::None, Some(f64::from(it.duration_ms)), "ms", 72.0, 10.0)
-            {
+            } else if let Some(e) = widgets::number_field(
+                ui,
+                Id::unique(("proto_dur", node, k)),
+                Lead::None,
+                Some(f64::from(it.duration_ms)),
+                "ms",
+                ui.available_width(),
+                10.0,
+            ) {
                 match e {
                     FieldEdit::Set(v) => {
                         if v.is_finite() {
@@ -1250,23 +1262,29 @@ fn animation_rows(app: &mut FigApp, ui: &mut Ui, node: NodeId, k: usize, it: &In
             }
         });
         custom_easing_fields(app, ui, node, k, it.easing);
-        // Curve preview, with a dot running along it: it plays when the preview shows, when the
-        // easing or duration changes and while the pointer is over it; otherwise the dot rests at
-        // the end (an idle window draws no frames).
-        let w = ui.available_width();
-        let (r, resp) = ui.allocate_exact_size(vec2(w, 72.0), Sense::hover());
-        let box_r = Rect::from_min_max(pos2(r.min.x + PAD, r.min.y + 4.0), pos2(r.max.x - PAD, r.max.y - 4.0));
-        ui.painter().rect_filled(box_r, CornerRadius::same(5), t.field);
-        let period = it.easing.seconds(it.duration_ms).max(0.05) + CURVE_HOLD;
-        let elapsed = curve_play(ui, Id::unique(("proto_curve", node, k)), Id::unique((format!("{:?}", it.easing), it.duration_ms)), resp.hovered());
-        let phase = if resp.hovered() || elapsed < period * CURVE_PLAYS {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
-            ((elapsed % period) / (period - CURVE_HOLD)).min(1.0)
-        } else {
-            1.0
-        };
-        curve(ui.painter(), box_r.shrink2(vec2(10.0, 12.0)), it.easing, ACCENT, Some(phase));
     }
+    motion_preview(ui, node, k, it);
+}
+
+fn motion_preview(ui: &mut Ui, node: NodeId, k: usize, it: &Interaction) {
+    let area = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 112.0));
+    let hovered = ui.rect_contains_pointer(area);
+    let period = it.easing.seconds(it.duration_ms).max(0.05) + CURVE_HOLD;
+    let elapsed = curve_play(ui, Id::unique(("proto_curve", node, k)), Id::unique(format!("{it:?}")), hovered);
+    let phase = if matches!(it.transition, Transition::Instant) {
+        1.0
+    } else if hovered || elapsed < period * CURVE_PLAYS {
+        ui.ctx().request_repaint();
+        ((elapsed % period) / (period - CURVE_HOLD)).min(1.0)
+    } else {
+        1.0
+    };
+    super::interaction_preview::show(ui, it, phase);
+}
+
+pub(crate) fn field_name(ui: &mut Ui, label: &str) {
+    let t = Tokens::get(ui.ctx());
+    ui.add_sized(vec2(68.0, 24.0), egui::Label::new(egui::RichText::new(label).font(regular(11.0)).color(t.text_secondary)).halign(egui::Align::Min));
 }
 
 /// Fields for a custom bezier (x1, y1, x2, y2) or spring (mass, stiffness, damping).
@@ -1423,5 +1441,39 @@ mod icon_size_tests {
             });
             assert!(paints_icon_at_button_size(&painted, icon), "{icon:?} is not 16 pt");
         }
+    }
+}
+
+#[cfg(test)]
+mod motion_preview_tests {
+    use super::*;
+
+    #[test]
+    fn playing_preview_repaints_immediately_and_stops_when_idle() {
+        let mut doc = Document::new("Preview timing");
+        let page = doc.pages[0];
+        let a = doc.create(page, NodeKind::Frame, "A", 0.0, 0.0, 200.0, 100.0).unwrap();
+        let b = doc.create(page, NodeKind::Frame, "B", 300.0, 0.0, 200.0, 100.0).unwrap();
+        let it: Interaction =
+            serde_json::from_value(json!({"actions": [{"type": "navigate", "dest": b}], "transition": Transition::SmartAnimate, "durationMs": 300}))
+                .unwrap();
+        let ctx = crate::framework::headless_context();
+        let repaint = |time| {
+            let mut output = ctx.run_ui(
+                egui::RawInput { time: Some(time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(280.0, 180.0))), ..Default::default() },
+                |ui| motion_preview(ui, a, 0, &it),
+            );
+            let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            output.textures_delta.clear();
+            delay
+        };
+        for time in [0.0, 0.01, 0.02] {
+            repaint(time);
+        }
+        assert!(repaint(0.1).is_zero(), "motion asks for the next display frame without an extra timer wait");
+        for time in [5.0, 5.1, 5.2] {
+            repaint(time);
+        }
+        assert!(!repaint(5.3).is_zero(), "an idle preview does not run a continuous render loop");
     }
 }

@@ -391,7 +391,14 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("node.reorder", "Reorder layer", "{id, index}", true, |s, p| {
             let i = req_id("node.reorder", p, "id")?;
             let idx = req_index("node.reorder", p, "index")?;
+            let parent = s.doc()?.node(i).and_then(|n| n.parent);
+            if let Some(parent) = parent {
+                crate::canvas::grid_drag::follow_cells(s.doc_mut()?, parent)?;
+            }
             s.doc_mut()?.reorder(i, idx)?;
+            if let Some(parent) = parent {
+                crate::canvas::grid_drag::follow_layers(s.doc_mut()?, parent)?;
+            }
             ok()
         }),
         spec!(

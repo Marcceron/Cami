@@ -714,6 +714,8 @@ pub struct ToolState {
     pub scale_anchor: (u8, u8),
     /// The last drag move handled (a held button repeats it every frame).
     pub(crate) last_move: Option<PointerEvent>,
+    /// Intentional canvas nesting, kept outside the document and undo history.
+    pub(crate) nest_hover: NestHover,
     /// The marker or highlighter stroke under way resting to become a clean shape (#2641).
     pub(crate) ink_hold: crate::board::InkHold,
     /// The name labels of top-level frames and sections as the canvas last drew them (each label's
@@ -747,6 +749,36 @@ pub struct ToolState {
     /// before it. A Shift double-click works from the selection its first click found. A press
     /// with another tool clears them, and so does the double-click that uses them.
     pub(crate) selections_before_last_two_presses: [Option<(Point, Vec<NodeId>)>; 2],
+}
+
+/// A canvas move may enter another container only after sustained hover over that same target.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct NestHover {
+    pub(crate) target: Option<NodeId>,
+    pub(crate) since: Option<web_time::Instant>,
+    pub(crate) ready: bool,
+}
+
+impl NestHover {
+    pub(crate) fn update(&mut self, target: Option<NodeId>, now: web_time::Instant) -> bool {
+        if self.target != target {
+            self.target = target;
+            self.since = target.map(|_| now);
+            self.ready = false;
+        }
+        if self.due_at(now) {
+            self.ready = true;
+        }
+        self.ready
+    }
+
+    fn due_at(&self, now: web_time::Instant) -> bool {
+        !self.ready && self.since.is_some_and(|since| now.saturating_duration_since(since) >= std::time::Duration::from_secs(3))
+    }
+
+    pub(crate) fn due(&self) -> bool {
+        self.due_at(web_time::Instant::now())
+    }
 }
 
 /// A drawing tool's ink (`tool.ink`): the colour and stroke weight its new strokes get. A colour

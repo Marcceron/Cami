@@ -64,6 +64,17 @@ pub fn variant_options(doc: &Document, set: NodeId) -> Vec<(String, Vec<String>)
     out
 }
 
+/// An On/Off pair can be controlled as a boolean, while retaining the original variant names.
+/// A third value, duplicate spelling, or a lone value keeps the ordinary variant selector.
+pub fn boolean_variant_values(values: &[String]) -> Option<(&str, &str)> {
+    if values.len() != 2 {
+        return None;
+    }
+    let on = values.iter().find(|v| v.eq_ignore_ascii_case("on"))?;
+    let off = values.iter().find(|v| v.eq_ignore_ascii_case("off"))?;
+    Some((on, off))
+}
+
 /// The variant in `set` matching `wanted` best: all given properties equal, or else the most.
 pub fn find_variant(doc: &Document, set: NodeId, wanted: &BTreeMap<String, String>) -> Option<NodeId> {
     let s = doc.node(set)?;

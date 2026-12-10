@@ -244,6 +244,48 @@ fn a_rotated_group_becomes_a_frame_in_place() {
 }
 
 #[test]
+fn a_background_rectangle_becomes_the_groups_frame_without_moving_its_content() {
+    let mut s = Session::new();
+    let background = id(ex(&mut s, "shape.rectangle", json!({"x": 30, "y": 40, "width": 200, "height": 100})));
+    ex(&mut s, "node.set", json!({"id": background, "props": {"fill": "#E8DBF5", "cornerRadius": 14, "stroke": "#50306A", "strokeWeight": 2}}));
+    let content = id(ex(&mut s, "shape.rectangle", json!({"x": 60, "y": 65, "width": 50, "height": 30})));
+    let group = id(ex(&mut s, "object.group", json!({"ids": [background, content], "name": "Card"})));
+    let position = page_box(&s, content);
+    let old = s.doc().unwrap().node(background).unwrap().clone();
+    let before = figcraft_render::render_node(s.doc().unwrap(), group, 1.0).unwrap();
+    ex(&mut s, "object.convertToFrame", json!({"ids": [group]}));
+    let doc = s.doc().unwrap();
+    let frame = doc.node(group).unwrap();
+    assert!(matches!(frame.kind, NodeKind::Frame));
+    assert_eq!(frame.children, vec![content], "no redundant rectangle inside the frame");
+    assert!(!doc.contains(background));
+    assert_eq!((&frame.fills, &frame.strokes, &frame.stroke, &frame.corners), (&old.fills, &old.strokes, &old.stroke, &old.corners));
+    assert_eq!(page_box(&s, content), position);
+    let after = figcraft_render::render_node(doc, group, 1.0).unwrap();
+    assert_eq!((after.width(), after.height(), after.data()), (before.width(), before.height(), before.data()));
+    s.undo().unwrap();
+    assert!(matches!(kind(&s, group), NodeKind::Group));
+    assert_eq!(s.doc().unwrap().node(group).unwrap().children, vec![background, content]);
+    s.redo().unwrap();
+    assert_eq!(s.doc().unwrap().node(group).unwrap().children, vec![content]);
+}
+
+#[test]
+fn conversion_keeps_a_translucent_or_non_covering_rectangle_as_a_layer() {
+    for translucent in [true, false] {
+        let mut s = Session::new();
+        let background = id(ex(&mut s, "shape.rectangle", json!({"width": 100, "height": 100})));
+        if translucent {
+            ex(&mut s, "node.set", json!({"id": background, "props": {"opacity": 0.5}}));
+        }
+        let content = id(ex(&mut s, "shape.rectangle", json!({"x": if translucent { 20 } else { 90 }, "y": 20, "width": 30, "height": 30})));
+        let group = id(ex(&mut s, "object.group", json!({"ids": [background, content]})));
+        ex(&mut s, "object.convertToFrame", json!({"ids": [group]}));
+        assert_eq!(s.doc().unwrap().node(group).unwrap().children, vec![background, content]);
+    }
+}
+
+#[test]
 fn what_cannot_convert_is_refused_and_nothing_changes() {
     let mut s = Session::new();
     let page = s.page().unwrap();

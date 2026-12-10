@@ -264,6 +264,9 @@ fn action_item(app: &mut FigApp, ui: &mut Ui, item: ActionItem<'_, '_>) -> (Rect
                 set_open(ui.ctx(), cx, next);
             }
         }
+        if single {
+            crate::proto_panel::field_name(ui, tr("Action"));
+        }
         let w = ui.available_width() - if single { 0.0 } else { 32.0 };
         if open {
             let resp = widgets::dropdown(ui, tr(a.label()), w, None);

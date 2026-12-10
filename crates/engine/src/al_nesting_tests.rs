@@ -66,6 +66,11 @@ fn drag_to(s: &mut Session, from: Point, to: Point) {
     s.pointer(&ev(PointerKind::Move, to)).unwrap();
 }
 
+fn drag_to_nest(s: &mut Session, from: Point, to: Point) {
+    drag_to(s, from, to);
+    crate::al_drag_tests::hold_for_nesting(s, &ev(PointerKind::Move, to));
+}
+
 fn release(s: &mut Session, at: Point) {
     s.pointer(&ev(PointerKind::Up, at)).unwrap();
 }
@@ -110,7 +115,7 @@ fn drag_into_a_nested_auto_layout_frame_takes_the_slot_there() {
     // A goes between x and y: just left of y's centre.
     let to = Point::new(bounds(&s, n.y).x0 + 5.0, bounds(&s, n.y).center().y);
     let from = bounds(&s, n.a).center();
-    drag_to(&mut s, from, to);
+    drag_to_nest(&mut s, from, to);
     let ov = &s.tool.overlay;
     assert_eq!(ov.drop_target, Some(n.inner), "the receiving frame is outlined");
     let line = ov.insert_line.expect("insertion line");
@@ -141,7 +146,7 @@ fn drag_out_of_a_nested_frame_into_its_parent_layout() {
     let to = Point::new(bounds(&s, n.b).x0 + 5.0, bounds(&s, n.b).center().y - 5.0);
     select(&mut s, n.x);
     let from = bounds(&s, n.x).center();
-    drag_to(&mut s, from, to);
+    drag_to_nest(&mut s, from, to);
     assert_eq!(s.tool.overlay.drop_target, Some(n.outer));
     let line = s.tool.overlay.insert_line.expect("insertion line");
     assert!(line[1] == line[3], "a horizontal line in a column: {line:?}");
@@ -193,7 +198,9 @@ fn the_dragged_frame_never_receives_itself_and_plain_frames_in_a_flow_are_items(
     assert_eq!(bounds(&s, dot).x0, start.x0 + 30.0);
     let below = bounds(&s, cards[1]);
     let from = bounds(&s, dot).center();
-    drag(&mut s, from, Point::new(below.x1 + 10.0, below.y1 + 2.0));
+    let to = Point::new(below.x1 + 10.0, below.y1 + 2.0);
+    drag_to_nest(&mut s, from, to);
+    release(&mut s, to);
     assert_eq!(parent(&s, dot), list);
 }
 
@@ -239,7 +246,7 @@ fn drag_out_of_auto_layout_to_the_canvas_or_a_plain_frame() {
     // Onto the empty canvas: a free layer on the page where it was dropped.
     let start = bounds(&s, n.a);
     let (from, to) = (start.center(), Point::new(400.0, 500.0));
-    drag_to(&mut s, from, to);
+    drag_to_nest(&mut s, from, to);
     assert!(s.tool.overlay.insert_line.is_none() && s.tool.overlay.drop_target.is_none());
     release(&mut s, to);
     let page = s.page().unwrap();
@@ -253,7 +260,7 @@ fn drag_out_of_auto_layout_to_the_canvas_or_a_plain_frame() {
     select(&mut s, n.x);
     let start = bounds(&s, n.x);
     let (from, to) = (start.center(), Point::new(700.0, 150.0));
-    drag_to(&mut s, from, to);
+    drag_to_nest(&mut s, from, to);
     assert_eq!(s.tool.overlay.drop_target, Some(plain));
     release(&mut s, to);
     assert_eq!(parent(&s, n.x), plain);
@@ -273,7 +280,7 @@ fn a_free_layer_dropped_into_auto_layout_takes_the_slot_under_the_pointer() {
     // Before b, not appended at the end.
     let to = Point::new(bounds(&s, n.b).x0 + 5.0, bounds(&s, n.b).y0 + 5.0);
     let from = bounds(&s, free).center();
-    drag_to(&mut s, from, to);
+    drag_to_nest(&mut s, from, to);
     assert_eq!(s.tool.overlay.drop_target, Some(n.outer));
     assert!(s.tool.overlay.insert_line.is_some());
     release(&mut s, to);

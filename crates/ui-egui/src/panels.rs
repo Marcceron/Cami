@@ -1,4 +1,5 @@
 pub mod assets_panel;
+mod component_menu;
 pub mod component_panel;
 pub mod dev_compare;
 pub mod dev_mode;
@@ -6,6 +7,7 @@ pub mod export_panel;
 pub mod frame_presets;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod icons_panel;
+mod interaction_preview;
 pub mod layers;
 pub mod layout_panel;
 pub mod list_drag;

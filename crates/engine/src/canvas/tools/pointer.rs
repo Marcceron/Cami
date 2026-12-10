@@ -110,6 +110,7 @@ impl Session {
     pub fn set_tool(&mut self, t: ToolId) {
         // A held stroke's shape (#2641) goes with the stroke it belonged to.
         self.tool.ink_hold = Default::default();
+        self.tool.nest_hover = Default::default();
         if self.tool.tool == ToolId::Pen
             && t != ToolId::Pen
             && let Err(e) = self.pen_finish()
@@ -175,6 +176,7 @@ impl Session {
         self.tool.gesture = Gesture::None;
         self.tool.highlighter_preview = None;
         self.tool.ink_hold = Default::default();
+        self.tool.nest_hover = Default::default();
         self.tool.overlay.comment_area = None;
         self.cancel_interaction()
     }
@@ -188,11 +190,14 @@ impl Session {
         }
         // A held button sends the same move every frame: running the gesture again would only
         // rebuild the same preview (a new document, and a canvas render, every frame).
+        if ev.kind == PointerKind::Down {
+            self.tool.nest_hover = Default::default();
+        }
         if ev.kind != PointerKind::Move {
             self.tool.last_move = None;
         } else if self.tool.busy() {
             // A marker or highlighter stroke that rested long enough goes on: the rest makes a shape.
-            if self.tool.last_move.as_ref() == Some(ev) && !self.ink_hold_due() {
+            if self.tool.last_move.as_ref() == Some(ev) && !self.ink_hold_due() && !self.tool.nest_hover.due() {
                 return Ok(());
             }
             self.tool.last_move = Some(ev.clone());
@@ -242,6 +247,7 @@ impl Session {
                     self.tool.overlay.pen_color = self.pencil_color_at(ev.p()).ok();
                     self.tool.gesture = Gesture::Pencil { points: vec![ev.p()], pressure: vec![ev.pressure] };
                     self.tool.ink_hold = Default::default();
+                    self.tool.nest_hover = Default::default();
                     Ok(())
                 }
                 ToolId::Comment => {

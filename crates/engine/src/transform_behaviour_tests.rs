@@ -60,6 +60,7 @@ fn ev(kind: PointerKind, p: Point, m: Mods) -> PointerEvent {
 fn drag(s: &mut Session, a: Point, b: Point, m: Mods) {
     s.pointer(&ev(PointerKind::Down, a, m)).unwrap();
     s.pointer(&ev(PointerKind::Move, b, m)).unwrap();
+    crate::al_drag_tests::hold_for_nesting(s, &ev(PointerKind::Move, b, m));
     s.pointer(&ev(PointerKind::Up, b, m)).unwrap();
 }
 

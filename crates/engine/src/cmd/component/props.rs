@@ -114,7 +114,10 @@ pub(super) fn set_props(s: &mut Session, p: &Value) -> Result<Value> {
         let mut rest = Vec::new();
         for (k, v) in &props {
             if let Some((_, vals)) = options.iter().find(|(o, _)| o == k) {
-                let val = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                let val = match (v.as_bool(), crate::components::boolean_variant_values(vals)) {
+                    (Some(value), Some((on, off))) => if value { on } else { off }.to_owned(),
+                    _ => v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()),
+                };
                 if !vals.contains(&val) {
                     return Err(bad(cmd, format!("`{k}` must be one of {vals:?}")));
                 }

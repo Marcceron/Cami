@@ -395,8 +395,27 @@ impl Presenter {
             return Some(cached.clone());
         }
         let bounds = figcraft_render::export_bounds(doc, id)?;
-        let pix = figcraft_render::render_node_at(doc, id, texture_scale(ctx, bounds, px_scale), t)?;
-        let img = crate::render_worker::screen_image(&pix, doc.color_profile);
+        let scale = texture_scale(ctx, bounds, px_scale);
+        let aligned = |v: f64| (v * scale - (v * scale).round()).abs() < 1e-8;
+        let retained = if id == self.current && scale == px_scale && aligned(bounds.x0) && aligned(bounds.y0) {
+            super::draw::frame_image(self, doc.clone(), bounds, scale, t).map(|(image, _)| {
+                // Retained views keep an extra edge pixel for pans. A whole-frame texture keeps
+                // the exact export box and pixel budget, including its sharp-detail contract.
+                let (w, h) = figcraft_render::area_pixels(bounds, scale);
+                let size = [w as usize, h as usize];
+                let pixels = image.pixels.chunks(image.size[0]).take(size[1]).flat_map(|row| row.iter().take(size[0]).copied()).collect();
+                egui::ColorImage::new(size, pixels)
+            })
+        } else {
+            None
+        };
+        let img = match retained {
+            Some(image) => image,
+            None => {
+                let pix = figcraft_render::render_node_at(doc, id, scale, t)?;
+                crate::render_worker::screen_image(&pix, doc.color_profile)
+            }
+        };
         #[cfg(test)]
         self.uploaded.push((Some(id), img.clone()));
         let tex = ctx.load_texture(format!("present-{}", id.0), img, egui::TextureOptions::LINEAR);

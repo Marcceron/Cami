@@ -44,6 +44,49 @@ fn selection_id() -> Id {
     Id::unique("grid_track_selection")
 }
 
+#[derive(Clone, Copy)]
+struct HoverTrack {
+    track: Track,
+    bounds: Rect,
+    menus: Option<[Id; 2]>,
+}
+
+fn hover_id() -> Id {
+    Id::unique("grid_track_hover")
+}
+
+fn hover_track(ctx: &egui::Context, doc: u64, frame: NodeId, columns: usize, rows: usize) -> Option<HoverTrack> {
+    let hovered = ctx.data(|d| d.get_temp::<HoverTrack>(hover_id())).filter(|hover| {
+        let track = hover.track;
+        track.doc == doc
+            && track.frame == frame
+            && track.index < if track.columns { columns } else { rows }
+            && (ctx.input(|i| i.pointer.primary_down() || i.pointer.hover_pos().is_some_and(|p| hover.bounds.expand(4.0).contains(p)))
+                || hover.menus.is_some_and(|ids| ids.iter().any(|id| egui::Popup::is_id_open(ctx, *id))))
+    });
+    if hovered.is_none() {
+        ctx.data_mut(|d| d.remove::<HoverTrack>(hover_id()));
+    }
+    hovered
+}
+
+fn notice_hover(ctx: &egui::Context, resp: &Response, track: Track, bounds: Rect) {
+    if resp.hovered() && !ctx.input(|i| i.pointer.primary_down()) {
+        ctx.data_mut(|d| d.insert_temp(hover_id(), HoverTrack { track, bounds, menus: None }));
+        ctx.request_repaint();
+    }
+}
+
+fn keep_hover(ctx: &egui::Context, track: Track, bounds: Rect, resp: &Response, handle: Option<&Response>) {
+    ctx.data_mut(|d| {
+        if d.get_temp::<HoverTrack>(hover_id()).is_some_and(|hover| hover.track == track) {
+            let menu = egui::Popup::default_response_id(resp);
+            let grip_menu = handle.map_or(menu, egui::Popup::default_response_id);
+            d.insert_temp(hover_id(), HoverTrack { track, bounds, menus: Some([menu, grip_menu]) });
+        }
+    });
+}
+
 pub(crate) fn selected(ctx: &egui::Context) -> Option<Track> {
     ctx.data(|d| d.get_temp(selection_id()))
 }
@@ -57,6 +100,7 @@ pub(crate) fn clear(ctx: &egui::Context) -> bool {
     ctx.data_mut(|d| {
         let has_track = d.get_temp::<Track>(selection_id()).is_some();
         d.remove::<Track>(selection_id());
+        d.remove::<HoverTrack>(hover_id());
         has_track
     })
 }
@@ -146,6 +190,7 @@ pub(super) fn show(app: &mut FigApp, ui: &Ui, painter: &Painter) {
     if selection.is_some() && active.is_none() {
         clear(ctx);
     }
+    let hovered = hover_track(ctx, uid, frame, geometry.columns.len(), geometry.rows.len());
     let editable = !crate::right::in_instance(ctx, &doc, &[frame]).any;
     let world = doc.world_transform(frame);
     let canvas = painter.clip_rect();
@@ -159,10 +204,12 @@ pub(super) fn show(app: &mut FigApp, ui: &Ui, painter: &Painter) {
     let Some((_, last_row)) = geometry.rows.last().copied() else { return };
     let accent = crate::theme::canvas_accent(ctx);
     let mut selected_button = None;
+    let mut hover_button = None;
     for (columns, ranges, specs) in [(true, &geometry.columns, &layout.column_tracks), (false, &geometry.rows, &layout.row_tracks)] {
         for (index, &(start, end)) in ranges.iter().enumerate() {
             let track = Track { doc: uid, frame, columns, index };
             let on = active == Some(track);
+            let expanded = on || hovered.is_some_and(|hover| hover.track == track);
             let (quad, anchor, axis_length) = if columns {
                 let start_top = view(start, first_row);
                 let end_top = view(end, first_row);
@@ -183,29 +230,36 @@ pub(super) fn show(app: &mut FigApp, ui: &Ui, painter: &Painter) {
                 continue;
             }
             let sizing = specs.get(index).copied().unwrap_or_default().sizing;
-            let button_size = if on { vec2(95.0, 21.0) } else { vec2(19.0, 18.0) };
+            let button_size = if expanded { vec2(95.0, 21.0) } else { vec2(19.0, 18.0) };
             let origin = if columns {
                 anchor - vec2(button_size.x / 2.0, button_size.y + 18.0)
             } else {
                 anchor - vec2(button_size.x + 18.0, button_size.y / 2.0)
             };
             let bounds = Rect::from_min_size(origin, button_size);
-            if on {
+            if expanded {
                 // Keep the selected control reachable when the selected frame touches a panel.
                 if canvas.shrink(4.0).contains(anchor) {
                     let pinned = bounds.translate(vec2(
                         origin.x.clamp(canvas.left() + 4.0, (canvas.right() - button_size.x - 4.0).max(canvas.left() + 4.0)) - origin.x,
                         origin.y.clamp(canvas.top() + 4.0, (canvas.bottom() - button_size.y - 4.0).max(canvas.top() + 4.0)) - origin.y,
                     ));
-                    selected_button = Some((track, sizing, pinned, ranges));
+                    let control = Some((track, sizing, pinned, ranges));
+                    if hovered.is_some_and(|hover| hover.track == track) {
+                        hover_button = control;
+                    } else {
+                        selected_button = control;
+                    }
                 }
             } else if canvas.contains_rect(bounds) {
-                let _ = button(ctx, track, sizing, bounds, false, true, 0);
+                let (resp, _) = button(ctx, track, sizing, bounds, false, true, 0);
+                notice_hover(ctx, &resp, track, bounds);
             }
         }
     }
-    if let Some((track, sizing, bounds, ranges)) = selected_button {
+    if let Some((track, sizing, bounds, ranges)) = hover_button.or(selected_button) {
         let (resp, handle) = button(ctx, track, sizing, bounds, true, editable, ranges.len());
+        keep_hover(ctx, track, bounds, &resp, handle.as_ref());
         if editable {
             if let Some(handle) = handle {
                 let start = if track.columns { view(0.0, first_row) } else { view(first_column, 0.0) };
@@ -215,6 +269,7 @@ pub(super) fn show(app: &mut FigApp, ui: &Ui, painter: &Painter) {
                 };
                 let drag_id = handle.id.with("track_reorder");
                 if handle.drag_started() {
+                    select(ctx, track);
                     ctx.data_mut(|d| d.insert_temp(drag_id, ()));
                 }
                 if ctx.data(|d| d.get_temp::<()>(drag_id)).is_some() {

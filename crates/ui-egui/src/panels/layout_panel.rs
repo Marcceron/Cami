@@ -1014,6 +1014,13 @@ mod tests {
         u.frame(vec![]);
     }
 
+    fn hover(u: &mut Ui, at: Pos2) {
+        u.frame(vec![Event::PointerMoved(at)]);
+        // A newly expanded Area is measured before its visible pass, as in the native event loop.
+        u.frame(vec![]);
+        u.frame(vec![]);
+    }
+
     #[test]
     fn the_sidebar_grid_picker_creates_a_grid_and_the_canvas_changes_track_sizing() {
         let mut session = Session::new();
@@ -1042,6 +1049,80 @@ mod tests {
         click(&mut u, fixed);
         let node = u.app.session.doc().unwrap().node(id).unwrap();
         assert_eq!(node.layout.as_ref().unwrap().row_tracks[1].sizing, Sizing::Fixed);
+        assert_eq!(u.app.session.undo_depth().0, before + 1);
+    }
+
+    #[test]
+    fn hovering_grid_numbers_reveals_controls_and_keeps_the_sizing_menu_reachable() {
+        for columns in [false, true] {
+            let mut session = Session::new();
+            let frame = session
+                .execute(
+                    "frame.create",
+                    &json!({"x": 240, "y": 170, "width": 350, "height": 330,
+                "props": {"layout": "grid", "gridColumns": 2, "rowTracks": [55, 70, 80], "columnTracks": [80, 90]}}),
+                )
+                .unwrap();
+            let id = NodeId(frame["id"].as_u64().unwrap());
+            session.execute("select.set", &json!({"ids": [id]})).unwrap();
+            let mut u = Ui::new(session);
+            u.ctx.enable_accesskit();
+            let (number, sizing, grip) =
+                if columns { ("Select column 1", "Column 1 sizing", "Move column 1") } else { ("Select row 1", "Row 1 sizing", "Move row 1") };
+            let before = u.app.session.undo_depth().0;
+            let at = control(&mut u, number).unwrap();
+            hover(&mut u, at);
+            let handle = control(&mut u, grip).expect("hover alone reveals the drag grip");
+            assert!(grid_tracks::selected(&u.ctx).is_none(), "hover does not select a track");
+            assert_eq!(u.app.session.undo_depth().0, before, "hover makes no document edit");
+            u.frame(vec![Event::PointerMoved(handle)]);
+            assert!(control(&mut u, sizing).is_some(), "crossing from the number to the grip keeps the control open");
+            u.frame(vec![Event::PointerMoved(pos2(800.0, 700.0))]);
+            assert!(control(&mut u, sizing).is_none(), "leaving collapses an unselected hover control");
+            let at = control(&mut u, number).unwrap();
+            hover(&mut u, at);
+            let selector = control(&mut u, sizing).unwrap();
+            click(&mut u, selector);
+            let hug = control(&mut u, "Hug").expect("the hover control opens the sizing menu");
+            u.frame(vec![Event::PointerMoved(hug)]);
+            click(&mut u, hug);
+            let layout = u.app.session.doc().unwrap().node(id).unwrap().layout.as_ref().unwrap();
+            let tracks = if columns { &layout.column_tracks } else { &layout.row_tracks };
+            assert_eq!(tracks[0].sizing, Sizing::Hug);
+            assert_eq!(tracks[1].sizing, Sizing::Fixed);
+            assert_eq!(u.app.session.undo_depth().0, before + 1, "choosing a size is one undo step");
+            u.app.session.undo().unwrap();
+            let layout = u.app.session.doc().unwrap().node(id).unwrap().layout.as_ref().unwrap();
+            assert_eq!(if columns { layout.column_tracks[0].sizing } else { layout.row_tracks[0].sizing }, Sizing::Fixed);
+        }
+    }
+
+    #[test]
+    fn hovering_a_grid_number_allows_dragging_without_first_selecting_it() {
+        let mut session = Session::new();
+        let frame = session
+            .execute(
+                "frame.create",
+                &json!({"x": 240, "y": 170, "width": 350, "height": 330,
+            "props": {"layout": "grid", "gridColumns": 2, "columnTracks": [80, 90]}}),
+            )
+            .unwrap();
+        let id = NodeId(frame["id"].as_u64().unwrap());
+        session.execute("select.set", &json!({"ids": [id]})).unwrap();
+        let mut u = Ui::new(session);
+        u.ctx.enable_accesskit();
+        let first = control(&mut u, "Select column 1").unwrap();
+        let last = control(&mut u, "Select column 2").unwrap();
+        hover(&mut u, first);
+        let grip = control(&mut u, "Move column 1").expect("hover reveals the grip without a click");
+        assert!(grid_tracks::selected(&u.ctx).is_none());
+        let before = u.app.session.undo_depth().0;
+        let to = grip + vec2(last.x - first.x + 6.0, 0.0);
+        u.drag_to(grip, to);
+        u.button(to, false);
+        u.frame(vec![]);
+        let layout = u.app.session.doc().unwrap().node(id).unwrap().layout.as_ref().unwrap();
+        assert_eq!(layout.column_tracks.iter().map(|s| s.value).collect::<Vec<_>>(), [90.0, 80.0]);
         assert_eq!(u.app.session.undo_depth().0, before + 1);
     }
 

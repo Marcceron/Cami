@@ -275,6 +275,7 @@ fn drops_land_in_slots() {
         s.pointer(&down).unwrap();
         s.pointer(&PointerEvent::at(PointerKind::Move, (from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0, 1.0)).unwrap();
         s.pointer(&PointerEvent::at(PointerKind::Move, to.0, to.1, 1.0)).unwrap();
+        crate::al_drag_tests::hold_for_nesting(s, &PointerEvent::at(PointerKind::Move, to.0, to.1, 1.0));
         s.pointer(&PointerEvent::at(PointerKind::Up, to.0, to.1, 1.0)).unwrap();
     };
     drag(&mut s, (1010.0, 10.0), (650.0, 170.0), false);
@@ -313,6 +314,7 @@ fn drags_into_auto_layout_slots_take_their_place_in_the_flow() {
     s.pointer(&PointerEvent::at(PointerKind::Down, 1015.0, 15.0, 1.0)).unwrap();
     s.pointer(&PointerEvent::at(PointerKind::Move, 800.0, 100.0, 1.0)).unwrap();
     s.pointer(&PointerEvent::at(PointerKind::Move, to.0, to.1, 1.0)).unwrap();
+    crate::al_drag_tests::hold_for_nesting(&mut s, &PointerEvent::at(PointerKind::Move, to.0, to.1, 1.0));
     s.pointer(&PointerEvent::at(PointerKind::Up, to.0, to.1, 1.0)).unwrap();
     assert_eq!(kids(&s, islot), vec![iph, rect]);
     assert!(slot_edited(s.doc().unwrap(), islot));
