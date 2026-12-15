@@ -63,3 +63,9 @@ egui's default fonts (compiled into the `egui`/`epaint` crates) keep their own l
 - `cami/artwork/App.svg` and `cami/artwork/Inside.svg`: original SVGs supplied by the project owner for Cami on 2026-12-10. Included with the owner's authorization; brand rights remain with the owner.
 - `cami/artwork/Inside-mask.svg`: the supplied inside mark with white fills for runtime tinting; geometry unchanged.
 - `cami/macos/Resources/Appearance/App.png`, `Dock.png`, `Inside.png`, `Cami.icns`, and `CamiDocument.*`: generated from those SVGs by `cami/make-icons.sh` and `cami/make-document-icon.sh`. The inside mark is tinted #00FF8F in dark mode and #000000 in light mode.
+
+### Optional Material Symbols catalogue
+
+The in-app downloader fetches `@material-symbols/svg-400` 0.51.0 from its [npm release](https://www.npmjs.com/package/@material-symbols/svg-400/v/0.51.0), packaged by Marella from Google's [Material Symbols](https://github.com/google/material-design-icons). The SVG artwork is by Google, Apache-2.0. No artwork is embedded in this repository; the pinned archive (SHA-256 `1309760a7a0593dc74b054aefa33e016839a6f6b07849741d269734631db93d7`) is downloaded only after the user's permission, and its LICENSE is retained beside the installed files. Shape/fill variants are stored separately; underscores in names become hyphens.
+
+`crates/engine/src/cmd/project_runtime.tsx` is original Cami project-template code under this repository's MIT/Apache-2.0 licences. The generated smoke-test designs are constructed from original shapes and text in `cmd/project.rs`; no third-party design assets are used.

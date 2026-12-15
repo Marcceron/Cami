@@ -26,6 +26,8 @@ pub mod channel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod chat;
 pub mod cjk;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod code_project;
 mod combo_menu;
 pub mod control;
 #[cfg(not(target_arch = "wasm32"))]
@@ -698,6 +700,8 @@ pub struct UiState {
     pub home: bool,
     /// The home screen's section, and the Templates search and filter.
     pub home_view: home::Home,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub code_project: code_project::Workspace,
     /// How the window's title bar is drawn (the desktop app sets it when it opens the window).
     pub title_bar: TitleBar,
     /// The window buttons of a [`TitleBar::Custom`] bar: their look and the desktop's order of them.
@@ -959,6 +963,8 @@ impl Default for UiState {
             opacity_digit: None,
             home: false,
             home_view: home::Home::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            code_project: code_project::Workspace::default(),
             title_bar: TitleBar::Native,
             captions: craft_window::policy::Captions {
                 family: craft_window::policy::CaptionFamily::Windows,

@@ -14,6 +14,7 @@ pub mod layout;
 pub mod library;
 pub mod lists;
 pub mod page;
+pub mod project;
 pub mod props;
 pub mod proto;
 pub mod proto_actions;
@@ -87,6 +88,7 @@ fn registry() -> &'static Registry {
         list.extend(layout::specs());
         list.extend(file::specs());
         list.extend(folders::specs());
+        list.extend(project::specs());
         list.extend(page::specs());
         list.extend(view::specs());
         list.extend(crate::keymap::specs());

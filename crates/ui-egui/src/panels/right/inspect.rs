@@ -216,6 +216,11 @@ pub(crate) fn export_uno(app: &mut FigApp, id: NodeId) {
 }
 
 pub(super) fn inspect(app: &mut FigApp, ui: &mut Ui) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if ui.button(tr("Code workspace…")).clicked() {
+        app.ui.code_project.open = true;
+    }
+
     let t = Tokens::get(ui.ctx());
     let Ok(ds) = app.session.ds() else { return };
     let doc = ds.doc.clone();

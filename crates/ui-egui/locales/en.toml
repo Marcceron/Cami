@@ -2607,3 +2607,135 @@ name = "English"
 "Forget local folder" = "Forget local folder"
 
 "Create local folder" = "Create local folder"
+
+"Add sample data with AI" = "Add sample data with AI"
+
+"Allow font downloads" = "Allow font downloads"
+
+"Apply font" = "Apply font"
+
+"Ask AI about project" = "Ask AI about project"
+
+"Ask the agent to improve this project" = "Ask the agent to improve this project"
+
+"Build project" = "Build project"
+
+"Choose an existing Cami code project" = "Choose an existing Cami code project"
+
+"Choose where to save the new code project" = "Choose where to save the new code project"
+
+"Code workspace" = "Code workspace"
+
+"Code workspace…" = "Code workspace…"
+
+"Compare design flows" = "Compare design flows"
+
+"Compare project design flows" = "Compare project design flows"
+
+"Create a React and TypeScript project from the current page. You choose where its folder is saved." = "Create a React and TypeScript project from the current page. You choose where its folder is saved."
+
+"Create code project" = "Create code project"
+
+"Create code project folder" = "Create code project folder"
+
+"Create project folder" = "Create project folder"
+
+"Create project…" = "Create project…"
+
+"Create text file" = "Create text file"
+
+"Dependencies are downloaded only when you choose Install dependencies and preview. Preview opens in your browser on this computer." = "Dependencies are downloaded only when you choose Install dependencies and preview. Preview opens in your browser on this computer."
+
+"Describe the code change…" = "Describe the code change…"
+
+"Describe the image to generate…" = "Describe the image to generate…"
+
+"Describe the image. The connected agent needs an image generation tool; a text-only model cannot create image files." = "Describe the image. The connected agent needs an image generation tool; a text-only model cannot create image files."
+
+"Design flow contract matches the saved source. Browser testing is still required." = "Design flow contract matches the saved source. Browser testing is still required."
+
+"Design flows have changed. Ask the agent to update the implementation." = "Design flows have changed. Ask the agent to update the implementation."
+
+"Discard code changes" = "Discard code changes"
+
+"Download font" = "Download font"
+
+"Finish the current operation and save your code first." = "Finish the current operation and save your code first."
+
+"Generate image with AI" = "Generate image with AI"
+
+"Generate image with AI…" = "Generate image with AI…"
+
+"Google Fonts" = "Google Fonts"
+
+"Icon libraries" = "Icon libraries"
+
+"Icons and fonts" = "Icons and fonts"
+
+"Icons and fonts…" = "Icons and fonts…"
+
+"Install dependencies and preview" = "Install dependencies and preview"
+
+"List code project files" = "List code project files"
+
+"Local preview stopped." = "Local preview stopped."
+
+"New file relative path…" = "New file relative path…"
+
+"New folder relative path…" = "New folder relative path…"
+
+"Open project…" = "Open project…"
+
+"Organize layers with AI" = "Organize layers with AI"
+
+"Preview did not become ready. Check the project output." = "Preview did not become ready. Check the project output."
+
+"Preview locally" = "Preview locally"
+
+"Preview output" = "Preview output"
+
+"Project files" = "Project files"
+
+"Project folder name" = "Project folder name"
+
+"Project output" = "Project output"
+
+"Project status" = "Project status"
+
+"Read code project file" = "Read code project file"
+
+"Refresh files" = "Refresh files"
+
+"Reload from disk" = "Reload from disk"
+
+"Rename layers with AI" = "Rename layers with AI"
+
+"Save code file" = "Save code file"
+
+"Save or discard your code changes before asking the agent to edit this file." = "Save or discard your code changes before asking the agent to edit this file."
+
+"Save or discard your code changes before opening another file." = "Save or discard your code changes before opening another file."
+
+"Search font catalogue" = "Search font catalogue"
+
+"Search font families…" = "Search font families…"
+
+"Select a project file" = "Select a project file"
+
+"Select layers before using this AI action." = "Select layers before using this AI action."
+
+"Send image request to agent" = "Send image request to agent"
+
+"Stop preview" = "Stop preview"
+
+"The preview worker stopped unexpectedly." = "The preview worker stopped unexpectedly."
+
+"Write code project file" = "Write code project file"
+
+"Save or discard your code changes before closing Cami." = "Save or discard your code changes before closing Cami."
+
+"The project's flow contract was edited. Review its interactions before relying on this implementation." = "The project's flow contract was edited. Review its interactions before relying on this implementation."
+
+"AI" = "AI"
+
+"The selected project changed. Save or discard this project's code before switching." = "The selected project changed. Save or discard this project's code before switching."

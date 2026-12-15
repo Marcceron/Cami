@@ -107,6 +107,8 @@ pub struct Prefs {
     pub recent_files: Vec<String>,
     /// Real folders pinned in the Home file browser.
     pub local_folders: Vec<String>,
+    /// Most recently opened local code project.
+    pub code_project: Option<String>,
     /// The recent files this run removed (Remove from recents, Clear, or gone from disk), not kept:
     /// another app window's copy of the list doesn't bring them back when the desktop app saves.
     #[serde(skip)]
@@ -271,6 +273,7 @@ impl Default for Prefs {
             publish_server: live::DEFAULT_SERVER.into(),
             recent_files: Vec::new(),
             local_folders: Vec::new(),
+            code_project: None,
             forgotten_recents: Vec::new(),
             open_files: Vec::new(),
             front_file: None,

@@ -45,7 +45,7 @@ pub struct Library {
 const PHOSPHOR_WEIGHTS: [&str; 6] = ["regular", "thin", "light", "bold", "fill", "duotone"];
 
 /// The libraries the Icons tab offers.
-pub const LIBRARIES: [Library; 2] = [
+pub const LIBRARIES: [Library; 3] = [
     Library {
         id: "phosphor",
         name: "Phosphor Icons",
@@ -66,7 +66,28 @@ pub const LIBRARIES: [Library; 2] = [
         sha256: "7b5960145e1ab14a49a117f96a9e5a54a94fdf07f21e302d9e4f88d73dd19f9c",
         place: place_bootstrap,
     },
+    Library {
+        id: "material-symbols",
+        name: "Material Symbols",
+        licence: "Apache-2.0",
+        variants: &["outlined", "outlined-fill", "rounded", "rounded-fill", "sharp", "sharp-fill"],
+        url: "https://registry.npmjs.org/@material-symbols/svg-400/-/svg-400-0.51.0.tgz",
+        size: 1_941_546,
+        sha256: "1309760a7a0593dc74b054aefa33e016839a6f6b07849741d269734631db93d7",
+        place: place_material,
+    },
 ];
+
+fn place_material(path: &str) -> Option<String> {
+    let (variant, file) = path.strip_prefix("package/")?.split_once('/')?;
+    if !["outlined", "rounded", "sharp"].contains(&variant) {
+        return None;
+    }
+    let stem = file.strip_suffix(".svg")?;
+    let (fill, stem) = stem.strip_suffix("-fill").map_or(("", stem), |s| ("-fill", s));
+    let name = stem.replace('_', "-");
+    is_name(&name).then(|| format!("{variant}{fill}/{name}.svg"))
+}
 
 /// `package/assets/<weight>/<name>-<weight>.svg` (`<name>.svg` for regular).
 fn place_phosphor(path: &str) -> Option<String> {
@@ -384,7 +405,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!(
             "icons.libraries",
             "Icon libraries",
-            "{}  the icon libraries (Phosphor Icons, Bootstrap Icons), whether each is downloaded, and whether downloading them is turned on → {allowed, libraries: [{id, name, licence, variants, installed, state?: downloading|failed, done?, total?, error?}]}",
+            "{}  the icon libraries (Phosphor Icons, Material Symbols, Bootstrap Icons), whether each is downloaded, and whether downloading them is turned on → {allowed, libraries: [{id, name, licence, variants, installed, state?: downloading|failed, done?, total?, error?}]}",
             false,
             |_, _| Ok(json!({"allowed": downloads_allowed(), "libraries": LIBRARIES.iter().map(state_json).collect::<Vec<_>>()}))
         ),

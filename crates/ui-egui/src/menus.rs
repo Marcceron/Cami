@@ -33,6 +33,12 @@ pub(crate) use tree::{forget_tree, item, separator, submenu};
 
 /// Commands the UI layer implements itself (dialogs and platform actions).
 pub const UI_COMMANDS: &[&str] = &[
+    "project.workspace",
+    "resources.browse",
+    "ai.renameLayers",
+    "ai.organizeLayers",
+    "ai.dummyData",
+    "ai.generateImage",
     "plugin.import",
     "file.open",
     "file.import",
@@ -93,6 +99,14 @@ pub fn invoke(app: &mut FigApp, id: &str) {
         return;
     }
     match id {
+        #[cfg(not(target_arch = "wasm32"))]
+        "project.workspace" => app.ui.code_project.open = true,
+        #[cfg(not(target_arch = "wasm32"))]
+        "resources.browse" => app.ui.code_project.resources = true,
+        #[cfg(not(target_arch = "wasm32"))]
+        "ai.generateImage" => app.ui.code_project.image = true,
+        #[cfg(not(target_arch = "wasm32"))]
+        "ai.renameLayers" | "ai.organizeLayers" | "ai.dummyData" => crate::code_project::quick(app, id),
         // Edit ▸ Delete (and the Delete binding) with an interaction open in the Prototype tab
         // removes that interaction, not the layer (#767).
         "edit.delete" if app.ui_context.clone().is_some_and(|ctx| crate::proto_panel::delete_selected_interaction(app, &ctx)) => {}
@@ -301,7 +315,7 @@ pub fn available(id: &str) -> bool {
 /// Commands this platform can't run, left out of its menus: the browser can neither start another
 /// app nor see the file it saves.
 fn platform_hides(id: &str) -> bool {
-    cfg!(target_arch = "wasm32") && id == "image.editInPhotoCraft"
+    cfg!(target_arch = "wasm32") && (id == "image.editInPhotoCraft" || id == "project.workspace" || id == "resources.browse" || id.starts_with("ai."))
 }
 
 /// Whether this build runs plugins. The browser version has no plugin runtime (#2720): its main

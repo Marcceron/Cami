@@ -742,6 +742,9 @@ fn command_reason(cmd: &str) -> Option<String> {
     if file.iter().any(|p| cmd.starts_with(p)) {
         return Some("reads or writes a file".into());
     }
+    if matches!(cmd, "project.create" | "project.write" | "project.mkdir") {
+        return Some("writes files in the selected code project".into());
+    }
     if cmd.starts_with("collab.") {
         return Some("reaches a collaboration server".into());
     }

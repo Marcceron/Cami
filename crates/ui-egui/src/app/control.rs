@@ -105,6 +105,10 @@ impl FigApp {
             "lastError": self.ui.last_error,
             "importReport": self.ui.import_report.as_ref().map(import_report::Report::inspect),
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            state["codeProject"] = self.ui.code_project.inspect();
+        }
         state["homeFolders"] = self.ui.home_view.folders.inspect(&self.session.prefs);
         state["savingDocuments"] =
             json!(self.session.docs.iter().filter(|d| crate::tabs::file_saving(self, d.uid)).map(|d| d.uid).collect::<Vec<_>>());

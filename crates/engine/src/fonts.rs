@@ -203,7 +203,7 @@ pub enum Download {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use download::{allow_downloads, downloadable, downloads, downloads_allowed, source};
+pub use download::{allow_downloads, catalog, downloadable, downloads, downloads_allowed, source};
 
 /// The browser keeps its built-in fonts: nothing is downloaded there.
 #[cfg(target_arch = "wasm32")]

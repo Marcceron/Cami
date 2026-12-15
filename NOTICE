@@ -79,3 +79,5 @@ apps/texturecraft/src/xwayland_pen.rs (https://github.com/storytold/texturecraft
 from PhotoCraft's apps/photocraft/src/tablet.rs and apps/photocraft/src/linux_libs.rs
 (https://github.com/storytold/photocraft), copyright (c) 2026 ArtCraft Team and the PhotoCraft and
 TextureCraft contributors, MIT OR Apache-2.0.
+
+Optional icon download: Material Symbols (Google), packaged as @material-symbols/svg-400 0.51.0 by Marella, Apache License 2.0. The downloader retains the upstream LICENSE with the installed SVGs. See ATTRIBUTION.md for the exact source and checksum.

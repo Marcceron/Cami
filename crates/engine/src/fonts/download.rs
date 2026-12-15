@@ -74,10 +74,15 @@ pub fn source(family: &str) -> Option<String> {
 /// The families the font store has that aren't installed and have `query` in their name (any
 /// case), sorted by name, each once.
 pub fn downloadable(query: &str) -> Vec<String> {
+    catalog(query).into_iter().filter(|f| !figcraft_text::has_family(f)).collect()
+}
+
+/// Offline catalogue, including families already installed. No network access.
+pub fn catalog(query: &str) -> Vec<String> {
     let q = query.trim().to_lowercase();
     let named: BTreeMap<String, &str> =
         index().families().iter().map(|f| (f.family.to_lowercase(), f.family.as_str())).filter(|(k, _)| k.contains(&q)).collect();
-    named.into_values().filter(|f| !figcraft_text::has_family(f)).map(str::to_string).collect()
+    named.into_values().map(str::to_string).collect()
 }
 
 /// Whether the user turned downloading fonts on (the setting is the store's, shared by every
@@ -152,6 +157,18 @@ fn download(s: &mut Session, p: &Value) -> Result<Value> {
 /// The font commands that download: `font.download` and `font.downloads`.
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        spec!(
+            "font.catalog",
+            "Search font catalogue",
+            "{query?}: offline searchable font families including installed ones → {families:[{family,source,installed}]}",
+            false,
+            |_, p| {
+                let q = crate::params::string(p, "query").unwrap_or_default();
+                Ok(
+                    json!({"families":catalog(&q).into_iter().take(500).map(|family|json!({"installed":figcraft_text::has_family(&family),"source":source(&family),"family":family})).collect::<Vec<_>>()}),
+                )
+            }
+        ),
         spec!(
             "font.download",
             "Download font",

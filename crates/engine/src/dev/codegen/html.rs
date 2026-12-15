@@ -164,6 +164,8 @@ pub(crate) struct Markup<'c, 'a> {
     /// Instances as their own (overridden) layers instead of component calls, except those
     /// connected to code (page code).
     pub inline: bool,
+    /// Preserve stable layer ids for runnable projects.
+    pub project: bool,
     /// Auto layout frames and text as fluid boxes (`width: 100%` up to their width) for pages.
     pub fluid: bool,
     /// With `fluid`, other layers at least this share of the root's width are fluid too (a
@@ -227,6 +229,7 @@ impl<'c, 'a> Markup<'c, 'a> {
             rules: Vec::new(),
             left_out: Vec::new(),
             inline: false,
+            project: false,
             fluid: false,
             fluid_leaves: f64::INFINITY,
             asset_doc: None,
@@ -318,7 +321,7 @@ impl<'c, 'a> Markup<'c, 'a> {
         let pad = self.pad(depth);
         let attr = if self.lang == CodeLang::React { "className" } else { "class" };
         let connected = self.inline && crate::code_connect::link(self.ctx.doc, n.id, CodeLang::React).is_some();
-        if self.code() && (!self.inline || connected) && !root && matches!(n.kind, NodeKind::Instance { .. }) {
+        if self.code() && !self.project && (!self.inline || connected) && !root && matches!(n.kind, NodeKind::Instance { .. }) {
             let at = depth + usize::from(!decls.is_empty());
             let run = if self.lang == CodeLang::Leptos { ".run()" } else { "" };
             let (inner, css) = match self.ctx.param(n, "mainComponent") {
@@ -384,6 +387,17 @@ impl<'c, 'a> Markup<'c, 'a> {
         self.markup.push_str(&format!("{pad}<div {attr}=\"{class}\"{attrs}>\n{inner}<img {attr}=\"{asset_class}\"{src} alt={alt} />\n{pad}</div>\n"));
     }
 
+    fn project_attrs(&self, n: &Node) -> String {
+        if !self.project {
+            return String::new();
+        }
+        let mut attrs = format!(" data-cami-id=\"{}\"", n.id.0);
+        if n.interactions.iter().any(|i| matches!(i.trigger, figcraft_doc::proto::Trigger::OnClick)) {
+            attrs.push_str(" role=\"button\" tabIndex={0}");
+        }
+        attrs
+    }
+
     fn element(&mut self, n: &Node, parent: Option<&Node>, depth: usize, path: &str) {
         let doc = self.ctx.doc;
         let root = n.id == self.ctx.root;
@@ -428,6 +442,7 @@ impl<'c, 'a> Markup<'c, 'a> {
         self.left_out(path, n);
         // The root's variant attributes, and a Vue `v-if` guard, ride on the open tag.
         let mut attrs = if root { self.root_attrs.clone() } else { String::new() };
+        attrs.push_str(&self.project_attrs(n));
         if self.lang == CodeLang::Vue
             && let Some(guard) = self.v_if.take()
         {
@@ -526,4 +541,15 @@ fn fluid(decls: &str, full: bool, frame: bool) -> String {
         }
     }
     out
+}
+
+/// Editable JSX for a runnable project, with stable layer ids and isolated screen styles.
+pub(crate) fn project_screen(doc: &Document, id: NodeId) -> (String, String) {
+    let ctx = Ctx::new(doc, id);
+    let mut out = Markup::new(&ctx, CodeLang::React);
+    out.inline = true;
+    out.project = true;
+    out.class_prefix = Some(format!("cami{}-", id.0));
+    out.node(id, None, 0, "");
+    (out.markup, format!("{}{}", out.tokens.root_rule(), out.styles))
 }

@@ -289,6 +289,12 @@ pub static MENU: &[MenuItem] = &[
     m!("Libraries", "Open libraries", "libraries.open"),
     m!("Libraries", "Publish library…", "libraries.publish"),
     m!("Libraries", "Hide when publishing", "component.hideWhenPublishing"),
+    m!("Code", "Code workspace…", "project.workspace"),
+    m!("Code", "Icons and fonts…", "resources.browse"),
+    m!("AI", "Rename layers with AI", "ai.renameLayers"),
+    m!("AI", "Organize layers with AI", "ai.organizeLayers"),
+    m!("AI", "Add sample data with AI", "ai.dummyData"),
+    m!("AI", "Generate image with AI…", "ai.generateImage"),
     // Help
     m!("Help", "Getting started", "help.gettingStarted"),
     m!("Help", "Keyboard shortcuts", "help.shortcuts"),
@@ -323,7 +329,13 @@ pub fn items() -> impl Iterator<Item = &'static MenuItem> {
 
 /// Items the parity count leaves out (as it does the `collab.` ones): Cami's own, and the
 /// navigation bar's auto-hide, whose place in the reference menu isn't recorded here.
-const OWN: [&str; 16] = [
+const OWN: [&str; 22] = [
+    "project.workspace",
+    "resources.browse",
+    "ai.renameLayers",
+    "ai.organizeLayers",
+    "ai.dummyData",
+    "ai.generateImage",
     "edit.duplicateAsInstances",
     "bool.subtractEach",
     "bool.intersectEach",
