@@ -247,6 +247,8 @@ impl FigApp {
         let typing = std::mem::take(&mut self.field_focus) || a11y::field_focused(&ctx);
         // Bind the originating field/file before tabs can switch. Its widget commits only after
         // processing this batch; delivery remains deferred until the following frame.
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::code_project::shortcuts(self, &ctx);
         let field_save = shortcuts::prepare_field_save(self, &ctx);
         let paste = shortcuts::paste_events(self, &ctx);
         // A dialog that closed acts first, in the window it was opened from.
@@ -345,6 +347,8 @@ impl FigApp {
         self.ui.narrow = narrow;
         // A narrow window shows the right panel when its button asks for it, a board's too.
         let right_open = (self.right_panel_shown(hidden) && !narrow && !right_minimized) || mobile == Some(MobilePanel::Right);
+        #[cfg(not(target_arch = "wasm32"))]
+        let right_open = right_open && !crate::code_project::active(self);
         // A field left for the canvas commits as the panels draw, before the canvas takes the press.
         canvas::release_fields_for_press(&ctx);
         // A highlighted fill, stroke or effect row goes with the panel it's in, before it draws.

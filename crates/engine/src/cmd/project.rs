@@ -148,7 +148,7 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(bad("project.create", "choose a plain project folder name"));
     }
-    let (mut files, flow) = generate(s)?;
+    let (mut files, flow, assets) = generate(s)?;
     let doc = s.doc()?;
     let hashes = generated_hashes(&files);
     let marker = json!({"format":"cami-react-project", "version":1, "name":name, "designName":doc.name,"generated":hashes,"page":s.page()?.0.to_string(), "flowContract":flow});
@@ -162,12 +162,34 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
         }
         fa::write(file, text.as_bytes())?;
     }
+    write_images(&path, &assets)?;
     s.prefs.code_project = Some(path.to_string_lossy().into_owned());
     Ok(json!({"path":path, "files":files.iter().map(|(n,_)|n).collect::<Vec<_>>(),"pending":marker["flowContract"]["pending"]}))
 }
 
+type Assets = std::collections::BTreeMap<String, (String, std::sync::Arc<Vec<u8>>)>;
+fn write_images(dir: &Path, assets: &Assets) -> Result<()> {
+    if assets.is_empty() {
+        return Ok(());
+    }
+    let folder = relative(dir, "src/assets", Access::Write)?;
+    if !fa::exists(&folder) {
+        fa::create_dir(&folder)?;
+    }
+    for (name, bytes) in assets.values() {
+        let file = relative(dir, name, Access::Write)?;
+        if fa::exists(&file) {
+            if fa::read_capped(&file, bytes.len() as u64)?.as_slice() != bytes.as_slice() {
+                return Err(bad("project", "An image was changed on disk"));
+            }
+        } else {
+            fa::write(file, bytes.as_slice())?;
+        }
+    }
+    Ok(())
+}
 type Sources = Vec<(String, String)>;
-fn generate(s: &Session) -> Result<(Sources, Value)> {
+fn generate(s: &Session) -> Result<(Sources, Value, Assets)> {
     let doc = s.doc()?;
     let flow = contract(doc, s.page()?);
     let screens = flow["screens"].as_array().ok_or_else(|| bad("project.create", "no screens"))?;
@@ -189,9 +211,31 @@ fn generate(s: &Session) -> Result<(Sources, Value)> {
     let mut imports = String::new();
     let mut map = String::new();
     let mut css = "body{margin:0;background:#f5f5f5;font-family:system-ui}*{box-sizing:border-box}.cami-screen{width:fit-content;margin:auto}.cami-overlay{position:fixed;inset:0;display:grid;place-items:center;background:transparent;z-index:10}.cami-pending{position:fixed;bottom:8px;right:8px;max-width:360px;padding:8px;background:#fff;color:#333;border:1px solid #555;font:12px system-ui;z-index:20}\n".to_string();
+    let mut assets = Assets::new();
     for screen in screens {
         let id = screen["id"].as_str().and_then(|x| x.parse::<u64>().ok()).map(NodeId).ok_or_else(|| bad("project.create", "invalid screen id"))?;
-        let (markup, style) = crate::codegen::project_screen(doc, id);
+        let (markup, mut style, keys) = crate::codegen::project_screen(doc, id);
+        for key in keys {
+            if !assets.contains_key(&key) {
+                let bytes = doc.images.get(&key).and_then(|image| image.bytes()).ok_or_else(|| bad("project", "Image unavailable in design"))?;
+                let ext = match image::guess_format(&bytes) {
+                    Ok(image::ImageFormat::Png) => "png",
+                    Ok(image::ImageFormat::Jpeg) => "jpg",
+                    Ok(image::ImageFormat::WebP) => "webp",
+                    Ok(image::ImageFormat::Gif) => "gif",
+                    Ok(image::ImageFormat::Avif) => "avif",
+                    _ => return Err(bad("project", "Unsupported web image. Use PNG, JPEG, WebP, GIF or AVIF.")),
+                };
+                use sha2::Digest;
+                let name = format!("src/assets/{:x}.{ext}", sha2::Sha256::digest(bytes.as_slice()));
+                assets.insert(key.clone(), (name, bytes));
+            }
+            let file = &assets[&key].0[4..];
+            style = style.replacen("url(image.png)", &format!("url(./{file})"), 1);
+        }
+        if style.contains("url(image.png)") {
+            return Err(bad("project", "Unresolved image in screen"));
+        }
         if markup.len() + style.len() > MAX_TEXT as usize {
             return Err(bad("project.create", "a generated screen is too large"));
         }
@@ -203,7 +247,7 @@ fn generate(s: &Session) -> Result<(Sources, Value)> {
     }
     files.push(("src/screens.ts".into(), format!("{imports}export const screens = {{ {map} }};\n")));
     files.push(("src/style.css".into(), css));
-    Ok((files, flow))
+    Ok((files, flow, assets))
 }
 fn hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
@@ -229,7 +273,7 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(bad("project.sync", "Select the matching design and page. Older projects need a new export in a separate folder."));
     }
-    let (files, flow) = generate(s)?;
+    let (files, flow, assets) = generate(s)?;
     let hashes = generated_hashes(&files);
     let mut changes = Vec::new();
     let mut conflicts = Vec::new();
@@ -251,6 +295,7 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
     if !conflicts.is_empty() {
         return Err(bad("project.sync", format!("Edited or missing files. Merge manually: {conflicts:?}")));
     }
+    write_images(&dir, &assets)?;
     for (name, text, path, old) in &changes {
         let current = if fa::exists(path) { Value::String(hash(&read(path)?)) } else { Value::Null };
         if current != *old {
@@ -279,8 +324,8 @@ fn package() -> String {
     .to_string()
 }
 
-fn files(root: &Path, dir: &Path, out: &mut Vec<String>, depth: usize) -> Result<()> {
-    if depth > 16 || out.len() > 2000 {
+fn files(root: &Path, dir: &Path, out: &mut Vec<String>, folders: &mut Vec<String>, depth: usize) -> Result<()> {
+    if depth > 16 || out.len() + folders.len() > 2000 {
         return Err(bad("project.files", "project is too large to list"));
     }
     for p in fa::read_dir(dir)? {
@@ -292,7 +337,10 @@ fn files(root: &Path, dir: &Path, out: &mut Vec<String>, depth: usize) -> Result
             continue;
         }
         if fa::is_dir(&p) {
-            files(root, &p, out, depth + 1)?;
+            if let Ok(d) = p.strip_prefix(root) {
+                folders.push(d.to_string_lossy().into_owned());
+            }
+            files(root, &p, out, folders, depth + 1)?;
         } else if let Ok(n) = p.strip_prefix(root) {
             out.push(n.to_string_lossy().into_owned());
         }
@@ -319,9 +367,11 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("project.files", "List code project files", "{path}: existing Cami project → {files}", false, |_, p| {
             let root = root(p)?;
             let mut out = Vec::new();
-            files(&root, &root, &mut out, 0)?;
+            let mut folders = Vec::new();
+            files(&root, &root, &mut out, &mut folders, 0)?;
+            folders.sort();
             out.sort();
-            Ok(json!({"path":root,"files":out}))
+            Ok(json!({"path":root,"files":out,"folders":folders}))
         }),
         spec!(
             "project.mkdir",

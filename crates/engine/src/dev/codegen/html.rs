@@ -166,6 +166,7 @@ pub(crate) struct Markup<'c, 'a> {
     pub inline: bool,
     /// Preserve stable layer ids for runnable projects.
     pub project: bool,
+    image_keys: Vec<String>,
     /// Auto layout frames and text as fluid boxes (`width: 100%` up to their width) for pages.
     pub fluid: bool,
     /// With `fluid`, other layers at least this share of the root's width are fluid too (a
@@ -230,6 +231,7 @@ impl<'c, 'a> Markup<'c, 'a> {
             left_out: Vec::new(),
             inline: false,
             project: false,
+            image_keys: Vec::new(),
             fluid: false,
             fluid_leaves: f64::INFINITY,
             asset_doc: None,
@@ -387,6 +389,21 @@ impl<'c, 'a> Markup<'c, 'a> {
         self.markup.push_str(&format!("{pad}<div {attr}=\"{class}\"{attrs}>\n{inner}<img {attr}=\"{asset_class}\"{src} alt={alt} />\n{pad}</div>\n"));
     }
 
+    fn project_images(&mut self, n: &Node) {
+        let mut keys: Vec<_> = n
+            .fills
+            .iter()
+            .filter(|p| p.visible)
+            .filter_map(|p| match &p.kind {
+                figcraft_color::PaintKind::Image(img) => Some(img.image.clone()),
+                _ => None,
+            })
+            .collect();
+        if !matches!(n.kind, NodeKind::Text(_)) {
+            keys.reverse();
+        }
+        self.image_keys.extend(keys);
+    }
     fn project_attrs(&self, n: &Node) -> String {
         if !self.project {
             return String::new();
@@ -428,6 +445,9 @@ impl<'c, 'a> Markup<'c, 'a> {
         let hugs = n.layout.is_some() || matches!(n.kind, NodeKind::Text(_));
         let hug = (hugs && n.child_layout.sizing_h == Sizing::Hug, hugs && n.child_layout.sizing_v == Sizing::Hug);
         let mut own = css_decls_for_markup(doc, n, &mut self.tokens, hug);
+        if self.project && own.contains("url(image.png)") {
+            self.project_images(n);
+        }
         let page = self.ctx.doc.node(self.ctx.root).map_or(f64::INFINITY, |r| r.width);
         if self.fluid && (n.layout.is_some() || matches!(n.kind, NodeKind::Text(_)) || (!root && n.width >= page * self.fluid_leaves)) {
             // Full width, or sized by the flex row (`flex: 1`): no cap needed.
@@ -544,12 +564,12 @@ fn fluid(decls: &str, full: bool, frame: bool) -> String {
 }
 
 /// Editable JSX for a runnable project, with stable layer ids and isolated screen styles.
-pub(crate) fn project_screen(doc: &Document, id: NodeId) -> (String, String) {
+pub(crate) fn project_screen(doc: &Document, id: NodeId) -> (String, String, Vec<String>) {
     let ctx = Ctx::new(doc, id);
     let mut out = Markup::new(&ctx, CodeLang::React);
     out.inline = true;
     out.project = true;
     out.class_prefix = Some(format!("cami{}-", id.0));
     out.node(id, None, 0, "");
-    (out.markup, format!("{}{}", out.tokens.root_rule(), out.styles))
+    (out.markup, format!("{}{}", out.tokens.root_rule(), out.styles), out.image_keys)
 }

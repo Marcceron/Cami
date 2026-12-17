@@ -3,7 +3,9 @@ use egui::text::{CCursor, CCursorRange};
 #[derive(Default)]
 pub(super) struct Tools {
     pub filter: String,
-    find: String,
+    pub jump: Option<usize>,
+    cursor: Option<usize>,
+    pub find: String,
     replace: String,
     line: String,
     next: usize,
@@ -12,6 +14,7 @@ pub(super) struct Tools {
 }
 impl Tools {
     pub fn reset(&mut self) {
+        self.cursor = None;
         self.next = 0;
         self.checked = None;
         self.external = false;
@@ -35,7 +38,7 @@ fn watch(w: &mut Workspace, app: &mut FigApp, ui: &mut egui::Ui, path: &str) {
         Ok(v) => {
             let disk = v["text"].as_str().unwrap_or_default();
             w.tools.external = disk != w.saved;
-            if w.tools.external && !w.dirty() {
+            if w.tools.external && w.text == w.saved {
                 w.built = None;
                 w.saved = disk.into();
                 w.text = w.saved.clone();
@@ -57,42 +60,53 @@ pub(super) fn editor(w: &mut Workspace, app: &mut FigApp, ui: &mut egui::Ui, pat
             tr("File changed outside Cami. Copy your edits before discarding and reloading."),
         );
     }
-    let mut range = None;
-    let t = &mut w.tools;
-    ui.horizontal_wrapped(|ui| {
-        if ui.add(TextEdit::singleline(&mut t.find).desired_width(120.).hint_text(tr("Find"))).changed() {
-            t.next = 0;
-        }
-        if ui.button(tr("Find next")).clicked() {
-            range = locate(&w.text, &t.find, t.next);
-            t.next = range.map_or(0, |(_, end)| end);
-        }
-        if !t.find.is_empty() {
-            ui.label(w.text.matches(&t.find).count().to_string());
-        }
+    let mut range = w.tools.jump.take().map(|n| {
+        let i = w.text.split_inclusive(char::from(10)).take(n.saturating_sub(1)).map(str::len).sum();
+        (i, i)
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.add(TextEdit::singleline(&mut t.replace).desired_width(120.).hint_text(tr("Replace")));
-        if ui.add_enabled(!readonly && !t.find.is_empty(), egui::Button::new(tr("Replace all"))).clicked() {
-            let count = w.text.matches(&t.find).count();
-            if count.saturating_mul(t.replace.len().saturating_sub(t.find.len())) + w.text.len() <= 2 * 1024 * 1024 {
-                w.text = w.text.replace(&t.find, &t.replace);
+    if !readonly
+        && range.is_none()
+        && let Some(at) = w.tools.cursor
+    {
+        range = complete(ui, &mut w.text, at);
+    }
+    if w.studio.find {
+        let t = &mut w.tools;
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(TextEdit::singleline(&mut t.find).desired_width(120.).hint_text(tr("Find"))).changed() {
                 t.next = 0;
-            } else {
-                w.error = Some("2 MiB".into());
             }
-        }
-        ui.add(TextEdit::singleline(&mut t.line).desired_width(48.).hint_text(tr("Line")));
-        if ui.button(tr("Go to line")).clicked()
-            && let Ok(line) = t.line.parse::<usize>()
-            && line > 0
-        {
-            let start = w.text.split_inclusive('\n').take(line - 1).map(str::len).sum();
-            range = Some((start, start));
-        }
-    });
+            if ui.button(tr("Find next")).clicked() {
+                range = locate(&w.text, &t.find, t.next);
+                t.next = range.map_or(0, |(_, end)| end);
+            }
+            if !t.find.is_empty() {
+                ui.label(w.text.matches(&t.find).count().to_string());
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.add(TextEdit::singleline(&mut t.replace).desired_width(120.).hint_text(tr("Replace")));
+            if ui.add_enabled(!readonly && !t.find.is_empty(), egui::Button::new(tr("Replace all"))).clicked() {
+                let count = w.text.matches(&t.find).count();
+                if count.saturating_mul(t.replace.len().saturating_sub(t.find.len())) + w.text.len() <= 2 * 1024 * 1024 {
+                    w.text = w.text.replace(&t.find, &t.replace);
+                    t.next = 0;
+                } else {
+                    w.error = Some("2 MiB".into());
+                }
+            }
+            ui.add(TextEdit::singleline(&mut t.line).desired_width(48.).hint_text(tr("Line")));
+            if ui.button(tr("Go to line")).clicked()
+                && let Ok(line) = t.line.parse::<usize>()
+                && line > 0
+            {
+                let start = w.text.split_inclusive('\n').take(line - 1).map(str::len).sum();
+                range = Some((start, start));
+            }
+        });
+    }
     let id = ui.make_persistent_id(("site_source", path, &w.file));
-    egui::ScrollArea::both().id_salt(id).max_height(370.).show(ui, |ui| {
+    egui::ScrollArea::both().id_salt(id).max_height(ui.available_height().max(120.)).show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let lines = w.text.bytes().filter(|b| *b == b'\n').count() + 1;
             let size = egui::TextStyle::Monospace.resolve(ui.style());
@@ -116,6 +130,7 @@ pub(super) fn editor(w: &mut Workspace, app: &mut FigApp, ui: &mut egui::Ui, pat
                 .desired_width(f32::INFINITY)
                 .interactive(!readonly)
                 .show(ui);
+            w.tools.cursor = output.cursor_range.filter(|r| r.is_empty()).map(|r| r.primary.index.0);
             if let Some((start, end)) = range
                 && let Some(prefix) = w.text.get(..start)
                 && let Some(found) = w.text.get(start..end)
@@ -169,4 +184,51 @@ fn highlight(ui: &egui::Ui, buffer: &dyn egui::TextBuffer, _width: f32) -> std::
     }
     job.append(&text[start..], 0., egui::TextFormat::simple(font, t.text));
     ui.fonts_mut(|f| f.layout_job(job))
+}
+
+fn candidates(text: &str, at: usize) -> Option<(usize, Vec<String>)> {
+    if text.len() > 180_000 {
+        return None;
+    }
+    let byte = text.char_indices().nth(at).map_or(text.len(), |(i, _)| i);
+    let separator = |c: char| !c.is_alphanumeric() && c != '_';
+    let prefix = text[..byte].rsplit(separator).next()?;
+    if prefix.len() < 3 || text[byte..].starts_with(|c: char| !separator(c)) {
+        return None;
+    }
+    let common = "function export import default const interface return string number boolean className onClick useState useEffect useRef useMemo useCallback display position backgroundColor alignItems justifyContent flexDirection";
+    let mut words = Vec::new();
+    for name in common.split_whitespace().chain(text.split(separator)) {
+        if name.starts_with(prefix) && name.len() > prefix.len() && name.len() < 36 && !words.contains(&name) {
+            words.push(name);
+        }
+        if words.len() == 4 {
+            break;
+        }
+    }
+    Some((byte - prefix.len(), words.into_iter().map(str::to_string).collect()))
+}
+fn complete(ui: &mut egui::Ui, text: &mut String, at: usize) -> Option<(usize, usize)> {
+    let (start, words) = candidates(text, at)?;
+    let mut range = None;
+    if !words.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(tr("Suggestions"));
+            for word in words {
+                if ui.small_button(&word).clicked() {
+                    let end = text.char_indices().nth(at).map_or(text.len(), |(i, _)| i);
+                    text.replace_range(start..end, &word);
+                    let next = start + word.len();
+                    range = Some((next, next));
+                }
+            }
+        });
+    }
+    range
+}
+#[test]
+fn complete_after_non_ascii_text() {
+    let (start, list) = candidates("á useS", 6).unwrap();
+    assert_eq!(start, "á ".len());
+    assert!(list.iter().any(|s| s == "useState"));
 }

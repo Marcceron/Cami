@@ -126,13 +126,19 @@ pub fn rail(app: &mut FigApp, ui: &mut Ui) -> bool {
     if crate::dialogs::plugins_ui::any_docked(app) {
         items.push((Icon::Actions, tr("Plugins"), Some(LeftTab::Plugins)));
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    items.insert(3, (Icon::Code, tr("Code workspace"), None));
     for (icon, label, tab) in items {
         let ir = Rect::from_center_size(pos2(r.center().x, y + 18.0), vec2(40.0, 36.0));
         let hit = Rect::from_min_max(pos2(r.min.x, y), pos2(r.max.x, y + 56.0));
         let resp = ui.interact(hit, ui.scope_id().with(("rail", label)), Sense::click()).tip(label);
         focused |= resp.has_focus();
-        let active = tab.is_some_and(|tb| tb == app.ui.left_tab && !app.ui.left_collapsed && !app.ui.versions.open);
-        if tab.is_some() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let workspace = matches!(icon, Icon::Code) && crate::code_project::active(app);
+        #[cfg(target_arch = "wasm32")]
+        let workspace = false;
+        let active = workspace || tab.is_some_and(|tb| tb == app.ui.left_tab && !app.ui.left_collapsed && !app.ui.versions.open);
+        if tab.is_some() || matches!(icon, Icon::Code) {
             a11y::tab(&resp, label, active);
         }
         if active {
@@ -141,9 +147,28 @@ pub fn rail(app: &mut FigApp, ui: &mut Ui) -> bool {
             ui.painter().rect_filled(ir, CornerRadius::same(6), t.hover);
         }
         icons::paint(ui.painter(), Rect::from_center_size(ir.center(), Vec2::splat(RAIL_ICON)), icon, if active { t.accent_text } else { t.icon });
-        let shown = crate::widgets::elide_font(ui, label, (r.width() - 6.0).max(0.0), regular(10.0));
+        let shown =
+            crate::widgets::elide_font(ui, if matches!(icon, Icon::Code) { tr("Code") } else { label }, (r.width() - 6.0).max(0.0), regular(10.0));
         ui.painter().text(pos2(r.center().x, y + 46.0), Align2::CENTER_CENTER, shown, regular(10.0), t.text);
         if resp.clicked() {
+            #[cfg(not(target_arch = "wasm32"))]
+            if matches!(icon, Icon::Code) {
+                if workspace {
+                    crate::code_project::leave(app);
+                } else {
+                    crate::code_project::enter(app);
+                }
+                y += 68.;
+                continue;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if matches!(tab, Some(LeftTab::File | LeftTab::Assets)) && crate::code_project::active(app) {
+                crate::code_project::leave(app);
+                app.ui.left_tab = tab.unwrap_or(LeftTab::File);
+                app.ui.open_left_panel();
+                y += 68.;
+                continue;
+            }
             match tab {
                 Some(tb) => {
                     // Leaving the version history shows the tab rather than collapsing it.
