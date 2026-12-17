@@ -3063,6 +3063,10 @@ fn send(app: &mut FigApp, ctx: &egui::Context) {
         Some(r) => (r.hidden, r.skills, r.image_names, r.images),
         None => {
             let mut hidden = app.chat.hidden.take().unwrap_or_default();
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(context) = crate::code_project::site_context(app) {
+                hidden.push_str(&context);
+            }
             let skill_names = std::mem::take(&mut app.chat.picked_skills);
             for name in &skill_names {
                 if let Some(sk) = app.chat.skills.iter().find(|s| &s.name == name) {

@@ -148,6 +148,26 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(bad("project.create", "choose a plain project folder name"));
     }
+    let (mut files, flow) = generate(s)?;
+    let doc = s.doc()?;
+    let hashes = generated_hashes(&files);
+    let marker = json!({"format":"cami-react-project", "version":1, "name":name, "designName":doc.name,"generated":hashes,"page":s.page()?.0.to_string(), "flowContract":flow});
+    files.push((MARKER.into(), pretty(&marker)?));
+    let path = fa::allow(parent.join(&name), Access::Write)?;
+    fa::create_dir(&path)?; // refuses any existing project; never overwrites it
+    for (name, text) in &files {
+        let file = path.join(name);
+        if let Some(parent) = file.parent() {
+            fa::create_dir_all(parent)?;
+        }
+        fa::write(file, text.as_bytes())?;
+    }
+    s.prefs.code_project = Some(path.to_string_lossy().into_owned());
+    Ok(json!({"path":path, "files":files.iter().map(|(n,_)|n).collect::<Vec<_>>(),"pending":marker["flowContract"]["pending"]}))
+}
+
+type Sources = Vec<(String, String)>;
+fn generate(s: &Session) -> Result<(Sources, Value)> {
     let doc = s.doc()?;
     let flow = contract(doc, s.page()?);
     let screens = flow["screens"].as_array().ok_or_else(|| bad("project.create", "no screens"))?;
@@ -155,7 +175,7 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("project.create", "the current page needs between 1 and 64 top-level frames"));
     }
     // Generate before creating the folder: bad input leaves no partial project.
-    let mut files = vec![
+    let mut files: Sources = vec![
         ("package.json".into(), package()),
         ("tsconfig.json".into(), r#"{"compilerOptions":{"target":"ES2022","lib":["ES2022","DOM","DOM.Iterable"],"module":"ESNext","moduleResolution":"bundler","jsx":"react-jsx","strict":true,"noEmit":true,"resolveJsonModule":true,"allowSyntheticDefaultImports":true,"skipLibCheck":true},"include":["src"]}"#.into()),
         ("index.html".into(), "<!doctype html><html><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Cami project</title></head><body><div id=\"root\"></div><script type=\"module\" src=\"/src/main.tsx\"></script></body></html>".into()),
@@ -183,21 +203,69 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     }
     files.push(("src/screens.ts".into(), format!("{imports}export const screens = {{ {map} }};\n")));
     files.push(("src/style.css".into(), css));
-    let marker = json!({"format":"cami-react-project", "version":1, "name":name, "designName":doc.name, "flowContract":flow});
-    files.push((MARKER.into(), pretty(&marker)?));
-    let path = fa::allow(parent.join(&name), Access::Write)?;
-    fa::create_dir(&path)?; // refuses any existing project; never overwrites it
-    for (name, text) in &files {
-        let file = path.join(name);
-        if let Some(parent) = file.parent() {
-            fa::create_dir_all(parent)?;
-        }
-        fa::write(file, text.as_bytes())?;
-    }
-    s.prefs.code_project = Some(path.to_string_lossy().into_owned());
-    Ok(json!({"path":path, "files":files.iter().map(|(n,_)|n).collect::<Vec<_>>(),"pending":marker["flowContract"]["pending"]}))
+    Ok((files, flow))
 }
-
+fn hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+fn generated_hashes(files: &Sources) -> Value {
+    Value::Object(
+        files
+            .iter()
+            .filter(|(name, _)| name.starts_with("src/screens") || matches!(name.as_str(), "src/style.css" | "src/cami-flows.json"))
+            .map(|(name, text)| (name.clone(), Value::String(hash(text))))
+            .collect(),
+    )
+}
+fn sync(s: &mut Session, p: &Value) -> Result<Value> {
+    let dir = root(p)?;
+    let marker = relative(&dir, MARKER, Access::Write)?;
+    let original = read(&marker)?;
+    let mut meta: Value = serde_json::from_str(&original).map_err(|e| bad("project.sync", e.to_string()))?;
+    if meta["designName"] != s.doc()?.name
+        || meta["page"].as_str().and_then(|n| n.parse::<u64>().ok()) != Some(s.page()?.0)
+        || !meta["generated"].is_object()
+    {
+        return Err(bad("project.sync", "Select the matching design and page. Older projects need a new export in a separate folder."));
+    }
+    let (files, flow) = generate(s)?;
+    let hashes = generated_hashes(&files);
+    let mut changes = Vec::new();
+    let mut conflicts = Vec::new();
+    for (name, text) in &files {
+        if hashes[name].is_null() {
+            continue;
+        }
+        let path = relative(&dir, name, Access::Write)?;
+        let old = if fa::exists(&path) { Value::String(hash(&read(&path)?)) } else { Value::Null };
+        if old == hashes[name] || (!old.is_null() && hashes[name] == meta["generated"][name]) {
+            continue;
+        }
+        if old != meta["generated"][name] {
+            conflicts.push(name);
+            continue;
+        }
+        changes.push((name, text, path, old));
+    }
+    if !conflicts.is_empty() {
+        return Err(bad("project.sync", format!("Edited or missing files. Merge manually: {conflicts:?}")));
+    }
+    for (name, text, path, old) in &changes {
+        let current = if fa::exists(path) { Value::String(hash(&read(path)?)) } else { Value::Null };
+        if current != *old {
+            return Err(bad("project.sync", format!("Changed during sync: {name}")));
+        }
+        fa::write(path, text.as_bytes())?;
+    }
+    if read(&marker)? != original {
+        return Err(bad("project.sync", "Project changed during sync"));
+    }
+    meta["generated"] = hashes;
+    meta["flowContract"] = flow;
+    fa::write(marker, pretty(&meta)?.as_bytes())?;
+    Ok(json!({"updated":changes.len(),"pending":meta["flowContract"]["pending"]}))
+}
 fn pretty(v: &Value) -> Result<String> {
     serde_json::to_string_pretty(v).map_err(|e| bad("project", e.to_string()))
 }
@@ -240,6 +308,13 @@ pub fn specs() -> Vec<CommandSpec> {
             "{parent, name}: create a new React/TypeScript project from the current page in a NEW folder; never overwrites",
             false,
             create
+        ),
+        spec!(
+            "project.sync",
+            "Update site from canvas",
+            "{path}: update generated screens, styles and flows only when no manual edits conflict",
+            false,
+            sync
         ),
         spec!("project.files", "List code project files", "{path}: existing Cami project → {files}", false, |_, p| {
             let root = root(p)?;
@@ -357,6 +432,25 @@ mod tests {
         }
         s.execute("proto.flow.add", &json!({"start":a,"name":"Main flow"})).unwrap();
         s
+    }
+    #[test]
+    fn site_sync_tracks_visual_changes_and_preserves_manual_edits() {
+        let parent = temp("sync");
+        let mut s = fixture();
+        let v = s.execute("project.create", &json!({"parent":parent,"name":"Website"})).unwrap();
+        let path = PathBuf::from(v["path"].as_str().unwrap());
+        let args = json!({"path":path});
+        let screen = contract(s.doc().unwrap(), s.page().unwrap())["screens"][0].clone();
+        let id = NodeId(screen["id"].as_str().unwrap().parse().unwrap());
+        let f = path.join(screen["file"].as_str().unwrap());
+        text(&mut s, id, "First visual change", 95.);
+        assert!(s.execute("project.sync", &args).unwrap()["updated"].as_u64().unwrap() > 0);
+        assert!(std::fs::read_to_string(&f).unwrap().contains("First visual change"));
+        std::fs::write(&f, "custom code").unwrap();
+        s.execute("project.sync", &args).unwrap();
+        text(&mut s, id, "Second visual change", 105.);
+        assert!(s.execute("project.sync", &args).is_err());
+        assert_eq!(std::fs::read_to_string(f).unwrap(), "custom code");
     }
     #[test]
     fn project_roundtrip_preserves_layer_ids_flows_and_detects_changed_files() {

@@ -327,6 +327,10 @@ impl FigApp {
         // during a drag in the Local variables window ends the drag, and nothing else.
         crate::variables_panel::keys(self, &ctx);
         let hidden = self.session.ds().map(|d| d.view.ui_hidden).unwrap_or(false);
+        #[cfg(not(target_arch = "wasm32"))]
+        if !hidden {
+            crate::code_project::site_bar(self, ui);
+        }
         // Minimized (Shift+Cmd/Ctrl+\, the Minimize button by the file name): "collapses the
         // navigation bar, left sidebar, and right sidebar"; "If you select an object while the
         // panels are minimized, the left sidebar remains minimized while the right sidebar expands
@@ -441,6 +445,10 @@ impl FigApp {
                 });
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+            #[cfg(not(target_arch = "wasm32"))]
+            if !hidden && crate::code_project::docked(self, ui) {
+                return;
+            }
             let worker = self.worker.take();
             let mut worker = worker.unwrap_or_else(|| render_worker::Worker::new(ctx.clone()));
             // The strip the floating bottom toolbar covers (Draw mode's standing tools included), for
