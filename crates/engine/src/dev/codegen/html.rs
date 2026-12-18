@@ -166,6 +166,7 @@ pub(crate) struct Markup<'c, 'a> {
     pub inline: bool,
     /// Preserve stable layer ids for runnable projects.
     pub project: bool,
+    utilities: bool,
     image_keys: Vec<String>,
     /// Auto layout frames and text as fluid boxes (`width: 100%` up to their width) for pages.
     pub fluid: bool,
@@ -231,6 +232,7 @@ impl<'c, 'a> Markup<'c, 'a> {
             left_out: Vec::new(),
             inline: false,
             project: false,
+            utilities: false,
             image_keys: Vec::new(),
             fluid: false,
             fluid_leaves: f64::INFINITY,
@@ -458,7 +460,15 @@ impl<'c, 'a> Markup<'c, 'a> {
         }
         vector_wrapper_decls(n, in_flow, &mut own);
         decls.push_str(&own);
+        let mut classes = class.clone();
+        if self.utilities {
+            decls = extract_layout(&decls, &mut classes);
+            if n.interactions.iter().any(|i| matches!(i.trigger, figcraft_doc::proto::Trigger::OnClick)) {
+                classes.push_str(" cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-opacity motion-safe:active:opacity-80");
+            }
+        }
         self.rule(path, &class, decls);
+        let class = classes;
         self.left_out(path, n);
         // The root's variant attributes, and a Vue `v-if` guard, ride on the open tag.
         let mut attrs = if root { self.root_attrs.clone() } else { String::new() };
@@ -563,12 +573,43 @@ fn fluid(decls: &str, full: bool, frame: bool) -> String {
     out
 }
 
+// Only substitute equivalent declarations. Canvas units and tokens stay in CSS.
+fn extract_layout(css: &str, classes: &mut String) -> String {
+    let mut remaining = String::new();
+    for line in css.split_inclusive('\n') {
+        let utility = match line.trim() {
+            "position: relative;" => "relative",
+            "position: absolute;" => "absolute",
+            "display: flex;" => "flex",
+            "display: grid;" => "grid",
+            "flex-direction: column;" => "flex-col",
+            "flex-direction: row;" => "flex-row",
+            "flex-wrap: wrap;" => "flex-wrap",
+            "align-items: center;" => "items-center",
+            "align-items: flex-start;" => "items-start",
+            "align-items: flex-end;" => "items-end",
+            "justify-content: center;" => "justify-center",
+            "justify-content: space-between;" => "justify-between",
+            "overflow: hidden;" => "overflow-hidden",
+            "box-sizing: border-box;" => "box-border",
+            _ => {
+                remaining.push_str(line);
+                continue;
+            }
+        };
+        classes.push(' ');
+        classes.push_str(utility);
+    }
+    remaining
+}
+
 /// Editable JSX for a runnable project, with stable layer ids and isolated screen styles.
-pub(crate) fn project_screen(doc: &Document, id: NodeId) -> (String, String, Vec<String>) {
+pub(crate) fn project_screen(doc: &Document, id: NodeId, utilities: bool) -> (String, String, Vec<String>) {
     let ctx = Ctx::new(doc, id);
     let mut out = Markup::new(&ctx, CodeLang::React);
     out.inline = true;
     out.project = true;
+    out.utilities = utilities;
     out.class_prefix = Some(format!("cami{}-", id.0));
     out.node(id, None, 0, "");
     (out.markup, format!("{}{}", out.tokens.root_rule(), out.styles), out.image_keys)

@@ -59,6 +59,10 @@ impl Drop for Preview {
 }
 
 impl Workspace {
+    pub(crate) fn working(&self) -> bool {
+        self.job.is_some() || self.output.is_some() || self.preview.as_ref().is_some_and(|p| !p.opened)
+    }
+
     pub(crate) fn dirty(&self) -> bool {
         self.text != self.saved || !self.studio.drafts.is_empty()
     }
@@ -611,7 +615,7 @@ pub(crate) fn site_context(app: &FigApp) -> Option<String> {
         "\nBuild a working site together on the current Cami canvas. Use real design commands to create or move editable layers and respect selection, layout, component overrides and prototype interactions. Never publish, connect to servers or request secrets.",
     );
     if let Some(path) = &w.linked {
-        context.push_str(&format!(" Linked React/TypeScript project: {path:?}. Current file: {:?}. Use project.files/read/flows. For design edits offer project.sync after approval; for implementation use project.write with expected prior text. Keep data-cami-id and navigation. Never overwrite another contributor's edits.",w.file));
+        context.push_str(&format!(" Linked React/TypeScript project: {path:?}. Current file: {:?}. Use project.files/read/flows. For design edits offer project.sync after approval; for implementation use project.write with expected prior text. Check package.json first. For Tailwind v4 projects use static responsive utilities, motion-safe variants and reusable src/components. Keep data-cami-id and navigation. Never overwrite another contributor's edits.",w.file));
         if w.dirty() {
             context.push_str(" Unsaved editor changes: do not write or sync any files.");
         }

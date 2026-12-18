@@ -12,6 +12,7 @@ impl Session {
     pub fn empty() -> Self {
         Self {
             docs: Vec::new(),
+            prepared_open: None,
             active: 0,
             document_selection_revision: 0,
             clipboard: Clipboard::default(),

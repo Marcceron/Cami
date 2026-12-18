@@ -43,6 +43,8 @@ pub mod motion;
 pub mod notices;
 mod packed;
 pub mod pending_open;
+#[cfg(not(target_arch = "wasm32"))]
+mod cami_loading;
 pub mod popover;
 pub mod present;
 pub mod restore;
@@ -1108,6 +1110,8 @@ pub struct FigApp {
     /// Off-UI-thread workers for slow control requests (`file.save` and `ui.render`).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) async_control: control_async::AsyncControl,
+    #[cfg(not(target_arch = "wasm32"))]
+    loading: cami_loading::Loading,
     /// The in-app agent's panel: its conversation, the provider settings and the worker thread.
     #[cfg(not(target_arch = "wasm32"))]
     pub chat: chat::Chat,

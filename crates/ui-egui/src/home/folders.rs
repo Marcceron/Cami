@@ -264,9 +264,7 @@ fn entry_row(app: &mut FigApp, ui: &mut Ui, t: &Tokens, ctx: &egui::Context, roo
                 if entry.directory {
                     navigate(app, ctx, root.to_path_buf(), PathBuf::from(&entry.path));
                 } else if crate::opens(Path::new(&entry.path)) {
-                    if app.run_user("file.open", json!({"path": entry.path})).is_some() {
-                        app.ui.home = false;
-                    }
+                    crate::pending_open::open_user_file(app, json!({"path": entry.path}));
                 } else {
                     app.services.reveal_path(Path::new(&entry.path));
                 }

@@ -69,3 +69,11 @@ egui's default fonts (compiled into the `egui`/`epaint` crates) keep their own l
 The in-app downloader fetches `@material-symbols/svg-400` 0.51.0 from its [npm release](https://www.npmjs.com/package/@material-symbols/svg-400/v/0.51.0), packaged by Marella from Google's [Material Symbols](https://github.com/google/material-design-icons). The SVG artwork is by Google, Apache-2.0. No artwork is embedded in this repository; the pinned archive (SHA-256 `1309760a7a0593dc74b054aefa33e016839a6f6b07849741d269734631db93d7`) is downloaded only after the user's permission, and its LICENSE is retained beside the installed files. Shape/fill variants are stored separately; underscores in names become hyphens.
 
 `crates/engine/src/cmd/project_runtime.tsx` is original Cami project-template code under this repository's MIT/Apache-2.0 licences. The generated smoke-test designs are constructed from original shapes and text in `cmd/project.rs`; no third-party design assets are used.
+
+### Generated React websites
+
+New website templates reference [Tailwind CSS and its Vite plugin](https://github.com/tailwindlabs/tailwindcss) 4.3.5, MIT, copyright (c) Tailwind Labs, Inc. npm installs these packages with their licence files in the generated website when requested. Cami does not bundle the packages.
+
+### Cami loading animation
+
+`cami/artwork/Loading.png` is an original sprite sheet derived from the Cami owner’s Inside.svg and original branch and tool drawings made for this project. Same branding terms as Inside.svg.

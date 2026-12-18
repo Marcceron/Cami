@@ -148,10 +148,10 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(bad("project.create", "choose a plain project folder name"));
     }
-    let (mut files, flow, assets) = generate(s)?;
+    let (mut files, flow, assets) = generate(s, true)?;
     let doc = s.doc()?;
     let hashes = generated_hashes(&files);
-    let marker = json!({"format":"cami-react-project", "version":1, "name":name, "designName":doc.name,"generated":hashes,"page":s.page()?.0.to_string(), "flowContract":flow});
+    let marker = json!({"format":"cami-react-project", "version":1, "styling":"tailwind-v4", "name":name, "designName":doc.name,"generated":hashes,"page":s.page()?.0.to_string(), "flowContract":flow});
     files.push((MARKER.into(), pretty(&marker)?));
     let path = fa::allow(parent.join(&name), Access::Write)?;
     fa::create_dir(&path)?; // refuses any existing project; never overwrites it
@@ -189,7 +189,7 @@ fn write_images(dir: &Path, assets: &Assets) -> Result<()> {
     Ok(())
 }
 type Sources = Vec<(String, String)>;
-fn generate(s: &Session) -> Result<(Sources, Value, Assets)> {
+fn generate(s: &Session, utilities: bool) -> Result<(Sources, Value, Assets)> {
     let doc = s.doc()?;
     let flow = contract(doc, s.page()?);
     let screens = flow["screens"].as_array().ok_or_else(|| bad("project.create", "no screens"))?;
@@ -199,14 +199,21 @@ fn generate(s: &Session) -> Result<(Sources, Value, Assets)> {
     // Generate before creating the folder: bad input leaves no partial project.
     let mut files: Sources = vec![
         ("package.json".into(), package()),
+        ("vite.config.ts".into(), "import { defineConfig } from 'vite';\nimport tailwind from '@tailwindcss/vite';\n\nexport default defineConfig({ plugins: [tailwind()] });\n".into()),
+        ("src/theme.css".into(), r#"/* Keep the design's typography and element defaults. Omit Preflight. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./**/*.{tsx,ts,jsx,js}";
+"#.into()),
         ("tsconfig.json".into(), r#"{"compilerOptions":{"target":"ES2022","lib":["ES2022","DOM","DOM.Iterable"],"module":"ESNext","moduleResolution":"bundler","jsx":"react-jsx","strict":true,"noEmit":true,"resolveJsonModule":true,"allowSyntheticDefaultImports":true,"skipLibCheck":true},"include":["src"]}"#.into()),
         ("index.html".into(), "<!doctype html><html><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Cami project</title></head><body><div id=\"root\"></div><script type=\"module\" src=\"/src/main.tsx\"></script></body></html>".into()),
-        ("src/main.tsx".into(), "import { createRoot } from 'react-dom/client';\nimport App from './App';\nimport './style.css';\ncreateRoot(document.getElementById('root')!).render(<App />);\n".into()),
+        ("src/main.tsx".into(), "import { createRoot } from 'react-dom/client';\nimport App from './App';\nimport './theme.css';\nimport './style.css';\ncreateRoot(document.getElementById('root')!).render(<App />);\n".into()),
         ("src/vite-env.d.ts".into(), "/// <reference types=\"vite/client\" />\n".into()),
         ("src/App.tsx".into(), include_str!("project_runtime.tsx").into()),
         ("src/cami-flows.json".into(), pretty(&flow)?),
         (".gitignore".into(), "node_modules/\ndist/\n.cami-preview.log\n".into()),
-        ("README.md".into(), "# Local Cami project\n\nRun `npm install --ignore-scripts`, then `npm run dev`. Run `npm run build` to type-check and build.\n\nEvery generated element has a stable data-cami-id. src/cami-flows.json records the original prototype interactions and outstanding behaviours. Preserve these ids when editing. Cami's flow comparison detects design changes; it does not replace browser tests.\n\nNetwork installation requires Node.js 22.12+ or a supported newer release. No packages are installed when the project is created.\n".into()),
+        ("README.md".into(), "# Local Cami project\n\nRun `npm install --ignore-scripts`, then `npm run dev`. Run `npm run build` to type-check and build.\n\nUse static Tailwind CSS v4 classes in src/components and src/screens. Customize tokens in src/theme.css. The generated src/style.css holds exact canvas measurements. Keep custom components separate to avoid sync conflicts.\n\nEvery generated element has a stable data-cami-id. src/cami-flows.json records the original prototype interactions and outstanding behaviours. Preserve these ids when editing. Cami's flow comparison detects design changes; it does not replace browser tests.\n\nNetwork installation requires Node.js 22.12+ or a supported newer release. No packages are installed when the project is created.\n".into()),
     ];
     let mut imports = String::new();
     let mut map = String::new();
@@ -214,7 +221,7 @@ fn generate(s: &Session) -> Result<(Sources, Value, Assets)> {
     let mut assets = Assets::new();
     for screen in screens {
         let id = screen["id"].as_str().and_then(|x| x.parse::<u64>().ok()).map(NodeId).ok_or_else(|| bad("project.create", "invalid screen id"))?;
-        let (markup, mut style, keys) = crate::codegen::project_screen(doc, id);
+        let (markup, mut style, keys) = crate::codegen::project_screen(doc, id, utilities);
         for key in keys {
             if !assets.contains_key(&key) {
                 let bytes = doc.images.get(&key).and_then(|image| image.bytes()).ok_or_else(|| bad("project", "Image unavailable in design"))?;
@@ -273,7 +280,7 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(bad("project.sync", "Select the matching design and page. Older projects need a new export in a separate folder."));
     }
-    let (files, flow, assets) = generate(s)?;
+    let (files, flow, assets) = generate(s, meta["styling"] == "tailwind-v4")?;
     let hashes = generated_hashes(&files);
     let mut changes = Vec::new();
     let mut conflicts = Vec::new();
@@ -320,7 +327,7 @@ fn package() -> String {
     json!({"name":"cami-local-project", "version":"0.1.0", "private":true, "type":"module",
         "scripts":{"dev":"vite --host 127.0.0.1", "build":"tsc --noEmit && vite build"},
         "dependencies":{"react":"19.3.1","react-dom":"19.3.1"},
-        "devDependencies":{"typescript":"7.0.2","vite":"8.4.4","@types/react":"19.3.4","@types/react-dom":"19.3.0"}})
+        "devDependencies":{"tailwindcss":"4.3.5","@tailwindcss/vite":"4.3.5","typescript":"7.0.2","vite":"8.4.4","@types/react":"19.3.4","@types/react-dom":"19.3.0"}})
     .to_string()
 }
 
@@ -484,6 +491,24 @@ mod tests {
         s
     }
     #[test]
+    fn legacy_sync_keeps_css_without_tailwind() {
+        let mut s = fixture();
+        let (files, _, _) = generate(&s, false).unwrap();
+        let parent = temp("legacy");
+        let created = s.execute("project.create", &json!({"parent":parent,"name":"Legacy"})).unwrap();
+        let path = PathBuf::from(created["path"].as_str().unwrap());
+        let mut meta: Value = serde_json::from_str(&std::fs::read_to_string(path.join(MARKER)).unwrap()).unwrap();
+        meta.as_object_mut().unwrap().remove("styling");
+        std::fs::write(path.join(MARKER), meta.to_string()).unwrap();
+        s.execute("project.sync", &json!({"path":path})).unwrap();
+        for (name, content) in files {
+            if name.starts_with("src/screens/") || name == "src/style.css" {
+                assert_eq!(std::fs::read_to_string(path.join(name)).unwrap(), content);
+            }
+        }
+    }
+
+    #[test]
     fn site_sync_tracks_visual_changes_and_preserves_manual_edits() {
         let parent = temp("sync");
         let mut s = fixture();
@@ -515,6 +540,9 @@ mod tests {
         let jsx = std::fs::read_to_string(path.join(first["file"].as_str().unwrap())).unwrap();
         assert!(jsx.contains("data-cami-id=") && jsx.contains("Go to details"));
         assert!(!jsx.contains("dangerouslySetInnerHTML"));
+        assert_eq!(marker["styling"], "tailwind-v4");
+        assert!(jsx.contains("cursor-pointer") && jsx.contains(" absolute"));
+        assert!(std::fs::read_to_string(path.join("vite.config.ts")).unwrap().contains("@tailwindcss/vite"));
         assert_eq!(s.execute("project.flows", &json!({"path":path})).unwrap()["designChanged"], false);
         let file = "src/App.tsx";
         let original = s.execute("project.read", &json!({"path":path,"file":file})).unwrap()["text"].as_str().unwrap().to_string();

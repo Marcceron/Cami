@@ -44,6 +44,8 @@ impl FigApp {
             #[cfg(not(target_arch = "wasm32"))]
             async_control: crate::control_async::AsyncControl::default(),
             #[cfg(not(target_arch = "wasm32"))]
+            loading: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
             chat: crate::chat::Chat::default(),
             control_waits: Default::default(),
             control_input: Vec::new(),
@@ -188,7 +190,11 @@ impl FigApp {
         let (files, prefs) = (self.session.docs.len(), self.session.prefs.clone());
         // The Comments panel says again which row the pointer is over, if it shows at all.
         self.ui.comments.panel_hover = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::cami_loading::poll(self, &ctx);
         self.frame(ui);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::cami_loading::show(self, &ctx);
         windows::quit_key(&ctx);
         windows::settle(self, &ctx, files);
         if self.session.prefs != prefs {

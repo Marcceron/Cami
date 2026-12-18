@@ -4,6 +4,32 @@ use super::load::{
 };
 use super::*;
 
+/// Decoded on a worker. Only the normal file.open command installs the tab.
+pub struct PreparedOpen {
+    path: String,
+    stamp: Option<crate::file_access::Stamp>,
+    decoded: Result<(figcraft_format::Loaded, bool, bool)>,
+}
+
+impl PreparedOpen {
+    pub fn read(path: String) -> Self {
+        let stamp = crate::library::stat(&path).ok();
+        let decoded = crate::guard::run("file.open", || {
+            crate::file_access::allow(&path, crate::file_access::Access::Read)?;
+            load_path_with_budget(&path, None, false)
+        });
+        Self { path, stamp, decoded }
+    }
+
+    pub fn stage(self, s: &mut Session) {
+        s.prepared_open = Some(Box::new(self));
+    }
+
+    pub fn clear(s: &mut Session) {
+        s.prepared_open = None;
+    }
+}
+
 /// How many files File ▸ Open recent keeps.
 pub const MAX_RECENT: usize = 20;
 
@@ -139,8 +165,11 @@ pub(crate) fn open(s: &mut Session, p: &Value) -> Result<Value> {
         return Ok(json!({"index": i, "reloaded": true}));
     }
     // Stamped before reading: a change made during the read makes the next save refuse.
-    let on_disk = crate::library::stat(&path).ok();
-    let (loaded, rest, retryable) = load_path_with_budget(&path, variables.as_ref(), boolean(p, "higherFigLimits").unwrap_or(false))?;
+    let higher = boolean(p, "higherFigLimits").unwrap_or(false);
+    let (on_disk, (loaded, rest, retryable)) = match s.prepared_open.take() {
+        Some(prepared) if prepared.path == path && !higher && variables.is_none() => (prepared.stamp, prepared.decoded?),
+        _ => (crate::library::stat(&path).ok(), load_path_with_budget(&path, variables.as_ref(), higher)?),
+    };
     remember(s, &path);
     let native = !rest && matches!(ext(&path).as_str(), "figcraft" | "json");
     let warnings = rest || matches!(ext(&path).as_str(), "svg" | "penpot");

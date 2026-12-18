@@ -81,3 +81,5 @@ from PhotoCraft's apps/photocraft/src/tablet.rs and apps/photocraft/src/linux_li
 TextureCraft contributors, MIT OR Apache-2.0.
 
 Optional icon download: Material Symbols (Google), packaged as @material-symbols/svg-400 0.51.0 by Marella, Apache License 2.0. The downloader retains the upstream LICENSE with the installed SVGs. See ATTRIBUTION.md for the exact source and checksum.
+
+Generated React projects reference tailwindcss and @tailwindcss/vite 4.3.5, copyright (c) Tailwind Labs, Inc., MIT. See ATTRIBUTION.md.

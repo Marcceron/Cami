@@ -48,6 +48,16 @@ pub(crate) fn open_dropped(app: &mut FigApp, f: &egui::DroppedFileHandle) {
     app.ui.pending_opens.push(PendingOpen { label: name, params, command: "file.open", target: None, read, opened: None });
 }
 
+pub(crate) fn open_user_file(app: &mut FigApp, params: Value) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::cami_loading::queue(app, &params) {
+        return;
+    }
+    if app.run_user("file.open", params).is_some() {
+        app.ui.home = false;
+    }
+}
+
 fn run_pending(app: &mut FigApp, pending: PendingOpen) -> Option<Value> {
     let target = match pending.target {
         Some(target) => target,
@@ -155,6 +165,10 @@ pub fn pending_opens(app: &mut FigApp, ctx: &egui::Context) {
             }
             let page = pending.target.as_ref().map(|t| (t.uid, t.page));
             let opened = pending.opened.take();
+            #[cfg(not(target_arch = "wasm32"))]
+            if command == "file.open" && opened.is_none() && crate::cami_loading::queue(app, &pending.params) {
+                continue;
+            }
             let result = run_pending(app, pending);
             if result.is_some() && command == "file.open" {
                 app.ui.home = false;

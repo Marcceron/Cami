@@ -136,6 +136,7 @@ pub use view_state::ViewState;
 /// The editing session: open documents, the current tool, clipboard and prefs.
 pub struct Session {
     pub docs: Vec<DocState>,
+    pub(crate) prepared_open: Option<Box<cmd::file::PreparedOpen>>,
     pub active: usize,
     /// Explicit file-selection revision; command rollback restores it along with the selection.
     document_selection_revision: u64,

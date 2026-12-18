@@ -38,7 +38,7 @@ pub use load::{MAX_DOCUMENT_FILE, load, load_bytes, load_path};
 #[cfg(test)]
 pub(crate) use load::{installed_family, load_fig, sketch_line};
 pub(crate) use load::{load_fig_pasted, read_capped, recovered, recovered_from, variables_param, write};
-pub use open::MAX_RECENT;
+pub use open::{MAX_RECENT, PreparedOpen};
 pub use open::RefreshFailure;
 #[cfg(test)]
 use open::append_pages;
