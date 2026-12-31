@@ -71,6 +71,9 @@ fn save_as_saves_the_file_it_was_opened_for_after_another_tab_comes_to_the_front
     assert!(app.session.docs.iter().all(|d| d.path.is_none()));
     app.windows.current = 0;
     app.poll_dialog(&egui::Context::default());
+    // Save As queues the snapshot for encoding. Check the result after the UI receives it.
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::control_async::finish_saves(&mut app);
     let p = path.to_string_lossy();
     assert_eq!(app.session.docs[0].path.as_deref(), Some(p.as_ref()), "A is saved where the user picked");
     assert_eq!(app.session.docs[1].path, None, "B is untouched");

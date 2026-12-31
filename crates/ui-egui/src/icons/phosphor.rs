@@ -10,11 +10,16 @@ pub(crate) fn family() -> FontFamily {
 }
 
 pub(super) fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) -> bool {
-    if crate::appearance::assets().phosphor.is_none() {
+    // Unbranded hosts retain the vector artwork for their generic controls.
+    if crate::appearance::assets().phosphor.is_none() && !matches!(icon, Icon::Variable) {
         return false;
     }
     let Some(glyph) = glyph(icon) else { return false };
-    let family = family();
+    symbol(painter, rect, glyph, color, false)
+}
+
+pub(crate) fn symbol(painter: &Painter, rect: Rect, glyph: char, color: Color32, filled: bool) -> bool {
+    let family = if filled { FontFamily::Name("phosphor-fill".into()) } else { family() };
     if !painter.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
         return false;
     }
@@ -24,12 +29,38 @@ pub(super) fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) -
     true
 }
 
+/// Size the ink, not the font's em square. Phosphor glyphs have different side bearings.
+pub(crate) fn header(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
+    if let Some(ch) = glyph(icon)
+        && header_symbol(p, rect, ch, color, false)
+    {
+        return;
+    }
+    super::paint(p, Rect::from_center_size(rect.center(), egui::Vec2::splat(20.)), icon, color);
+}
+
+pub(crate) fn header_symbol(p: &Painter, rect: Rect, ch: char, color: Color32, filled: bool) -> bool {
+    let face = if filled { FontFamily::Name("phosphor-fill".into()) } else { family() };
+    if !p.fonts(|fonts| fonts.definitions().families.contains_key(&face)) {
+        return false;
+    }
+    let at = |size| p.layout_no_wrap(ch.to_string(), FontId::new(size, face.clone()), color);
+    let probe = at(20.);
+    let extent = probe.mesh_bounds.size().max_elem();
+    if extent <= 0. || !extent.is_finite() {
+        return false;
+    }
+    let glyph = at((20. * 15. / extent).clamp(14., 28.));
+    p.galley(rect.center() - glyph.mesh_bounds.center().to_vec2(), glyph, color);
+    true
+}
+
 fn glyph(icon: Icon) -> Option<char> {
     Some(match icon {
         Icon::Move => '\u{e1dc}',                     // cursor
         Icon::SelectColor => '\u{e69a}',              // selection
         Icon::Scale => '\u{e0a2}',                    // arrows-out
-        Icon::FitContents => '\u{e09a}',              // arrows-in
+        Icon::FitContents => '\u{e09e}',              // arrows-in-simple
         Icon::Hand => '\u{e298}',                     // hand
         Icon::Frame => '\u{e2a2}',                    // hash
         Icon::Section | Icon::Section2 => '\u{e24a}', // folder
@@ -58,6 +89,7 @@ fn glyph(icon: Icon) -> Option<char> {
         Icon::EyeOff => '\u{e224}',                   // eye-slash
         Icon::Lock => '\u{e2fa}',                     // lock
         Icon::Unlock => '\u{e306}',                   // lock-open
+        Icon::Instance => '\u{e1ec}',                 // diamond
         Icon::Component => '\u{e1ec}',                // diamond
         Icon::ComponentSet => '\u{e8f4}',             // diamonds-four
         Icon::Group => '\u{e746}',                    // selection-all
@@ -91,7 +123,7 @@ fn glyph(icon: Icon) -> Option<char> {
         Icon::IndependentCorners => '\u{e1d0}',       // corners-out
         Icon::IndependentPadding => '\u{e626}',       // frame-corners
         Icon::LinkOn => '\u{e2e2}',                   // link
-        Icon::LinkOff => '\u{e2e4}',                  // link-break
+        Icon::LinkOff => '\u{e2e8}',                  // link-simple-break
         Icon::LayoutH => '\u{e546}',                  // columns
         Icon::LayoutV => '\u{e5a2}',                  // rows
         Icon::LayoutWrap => '\u{e094}',               // arrows-clockwise
@@ -188,7 +220,7 @@ fn glyph(icon: Icon) -> Option<char> {
         Icon::PopOut => '\u{e5de}',                   // arrow-square-out
         Icon::PopIn => '\u{e5dc}',                    // arrow-square-in
         Icon::Styles => '\u{e6c8}',                   // palette
-        Icon::Variable => '\u{e860}',                 // brackets-curly
+        Icon::Variable => '\u{e5b8}',                 // swatches
         Icon::Board => '\u{e34a}',                    // note-blank
         _ => return None,
     })

@@ -40,7 +40,7 @@ pub(super) fn palette(app: &mut FigApp, ctx: &egui::Context) {
     // Same centre and width as the toolbar pill (it centres on the canvas, not the window),
     // floating 8 px above it. Fixed size: switching tabs never resizes the panel.
     let bar_w = crate::toolbar::bar_width(app);
-    let bar = crate::toolbar::pill_rect(app.canvas.rect, bar_w);
+    let bar = crate::toolbar::pill_rect(crate::toolbar::bar_canvas(app, app.canvas.rect), bar_w);
     let area = Rect::from_min_max(pos2(bar.min.x, bar.min.y - 8.0 - (PALETTE_H + 16.0)), pos2(bar.max.x, bar.min.y - 8.0));
     let mut run: Option<String> = None;
     let mut close = false;
@@ -61,6 +61,7 @@ pub(super) fn palette(app: &mut FigApp, ctx: &egui::Context) {
     }
     // Taken before the search field sees them (it would move its cursor). Shift+F10 opens the
     // highlighted row's context menu.
+    let submit = std::mem::take(&mut app.ui.palette_submit) && !menu_open;
     let (step, open_menu) = if menu_open {
         (0, false)
     } else {
@@ -154,7 +155,7 @@ pub(super) fn palette(app: &mut FigApp, ctx: &egui::Context) {
                         });
                     }
                 });
-                if run.is_none() && !menu_open && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if run.is_none() && submit {
                     run = sections.iter().flat_map(|(_, rows)| rows).nth(hi).map(|row| row.key.clone());
                 }
             });

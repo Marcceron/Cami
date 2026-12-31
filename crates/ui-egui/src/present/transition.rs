@@ -100,6 +100,43 @@ fn lerp_paints(from: &[Paint], to: &mut [Paint], t: f64) {
 /// opacity, corner radius and solid fill colours; layers only in the destination fade in and
 /// layers only in the source are copied in and fade out. Render `to_root` of the result.
 pub fn smart_interpolate(from: &Document, from_root: NodeId, to: &Document, to_root: NodeId, t: f64) -> Document {
+    if !t.is_finite() || t == 1.0 {
+        return to.clone();
+    }
+    let plan = SmartPlan::new(from, from_root, to, to_root);
+    interpolate(from, from_root, to, to_root, t, &plan)
+}
+
+/// Pair names and calculate endpoint transforms once per transition and destination revision.
+pub(super) struct SmartPlan {
+    src_of: HashMap<NodeId, (NodeId, Affine)>,
+    dst_of: HashMap<NodeId, NodeId>,
+    tops: Vec<NodeId>,
+    targets: Vec<(NodeId, Affine)>,
+}
+
+impl SmartPlan {
+    pub(super) fn new(from: &Document, from_root: NodeId, to: &Document, to_root: NodeId) -> Self {
+        let pairs = match_layers(from, from_root, to, to_root);
+
+        let dst_of: HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
+        let fw_inv = from.world_transform(from_root).inverse();
+        let src_of = pairs.iter().map(|(f, d)| (*d, (*f, fw_inv * from.world_transform(*f)))).collect();
+        let tw_inv = to.world_transform(to_root).inverse();
+        // Layers only in the source: copy the top-most ones in, fading out.
+        let tops: Vec<NodeId> = from
+            .subtree(from_root)
+            .into_iter()
+            .skip(1)
+            .filter(|id| !dst_of.contains_key(id))
+            .filter(|id| from.node(*id).and_then(|n| n.parent).is_some_and(|p| p == from_root || dst_of.contains_key(&p)))
+            .collect();
+        let targets = to.subtree(to_root).into_iter().skip(1).map(|id| (id, tw_inv * to.world_transform(id))).collect();
+        Self { src_of, dst_of, tops, targets }
+    }
+}
+
+pub(super) fn interpolate(from: &Document, from_root: NodeId, to: &Document, to_root: NodeId, t: f64, plan: &SmartPlan) -> Document {
     let mut out = to.clone();
     // Springs and back easings go past 1 before they settle: matched layers overshoot too.
     if !t.is_finite() || t == 1.0 {
@@ -107,25 +144,32 @@ pub fn smart_interpolate(from: &Document, from_root: NodeId, to: &Document, to_r
     }
     let t = t.max(-1.0);
     let fade = t.clamp(0.0, 1.0);
-    let pairs = match_layers(from, from_root, to, to_root);
-    let src_of: HashMap<NodeId, NodeId> = pairs.iter().map(|(f, d)| (*d, *f)).collect();
-    let dst_of: HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
+    let SmartPlan { src_of, dst_of, tops, targets } = plan;
     let fw_inv = from.world_transform(from_root).inverse();
-    let tw_inv = to.world_transform(to_root).inverse();
     if let (Some(fr), Some(m)) = (from.node(from_root), out.node_mut(to_root)) {
         lerp_paints(&fr.fills, &mut m.fills, t);
     }
     let mut interp: HashMap<NodeId, Affine> = HashMap::new();
     interp.insert(to_root, Affine::IDENTITY);
     let mut faded: HashSet<NodeId> = HashSet::new();
-    for id in to.subtree(to_root).into_iter().skip(1) {
+    for &(id, rel_d) in targets {
         let Some(n) = to.node(id) else { continue };
         let parent = n.parent.unwrap_or(to_root);
         let p_interp = interp.get(&parent).copied().unwrap_or(Affine::IDENTITY);
-        match src_of.get(&id).and_then(|s| from.node(*s).map(|sn| (*s, sn))) {
-            Some((s, sn)) => {
-                let rel_s = fw_inv * from.world_transform(s);
-                let rel_d = tw_inv * to.world_transform(id);
+        match src_of.get(&id).and_then(|s| from.node(s.0).map(|sn| (s.1, sn))) {
+            Some((rel_s, sn)) => {
+                if rel_s == rel_d
+                    && sn.width == n.width
+                    && sn.height == n.height
+                    && sn.opacity == n.opacity
+                    && sn.corners == n.corners
+                    && sn.fills == n.fills
+                    && sn.strokes == n.strokes
+                    && p_interp * n.transform == rel_d
+                {
+                    interp.insert(id, rel_d);
+                    continue;
+                }
                 let (w, h) = (lerp(sn.width, n.width, t).max(0.0), lerp(sn.height, n.height, t).max(0.0));
                 let xf = lerp_transform(rel_s, (sn.width, sn.height), rel_d, (n.width, n.height), (w, h), t);
                 interp.insert(id, xf);
@@ -152,15 +196,7 @@ pub fn smart_interpolate(from: &Document, from_root: NodeId, to: &Document, to_r
             }
         }
     }
-    // Layers only in the source: copy the top-most ones in, fading out.
-    let tops: Vec<NodeId> = from
-        .subtree(from_root)
-        .into_iter()
-        .skip(1)
-        .filter(|id| !dst_of.contains_key(id))
-        .filter(|id| from.node(*id).and_then(|n| n.parent).is_some_and(|p| p == from_root || dst_of.contains_key(&p)))
-        .collect();
-    for id in tops {
+    for &id in tops {
         let Some(n) = from.node(id) else { continue };
         let pf = n.parent.unwrap_or(from_root);
         let matched_parent = dst_of.get(&pf).copied().filter(|p| out.node(*p).is_some_and(|pn| pn.kind.is_container()));

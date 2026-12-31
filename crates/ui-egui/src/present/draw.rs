@@ -1,6 +1,6 @@
 use super::actions::texture_scale;
 use super::layout::{Layout, Place, hotspots};
-use super::transition::{smart_interpolate, transition_frames};
+use super::transition::{SmartPlan, interpolate, transition_frames};
 use super::{
     ACCENT, Color32, CornerRadius, FLASH_SECS, NodeId, OverlayState, Pos2, Presenter, Rect, Stroke, StrokeKind, Transition, Vec2, pos2, vec2,
 };
@@ -13,9 +13,16 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
     // on is only rendered once it is shown: rendered up front, it would hold up the transition's
     // first frames.
     let smart = p.anim.as_ref().is_some_and(|a| matches!(a.transition, Transition::SmartAnimate) && (now - a.start) / a.dur.max(1e-3) < 1.0);
-    let to_tex = if smart { None } else { p.texture(ctx, &l.disp, p.current, px, now) };
+    #[cfg(test)]
+    {
+        p.motion_patch_pixels = 0;
+    }
+    let nested = std::mem::take(&mut p.nested_moved);
+    let scrolling =
+        if nested { p.anim.is_none() && nested_frame(p, painter, ctx, l, px, now) } else { super::strip::draw(p, painter, ctx, l, px, now) };
+    let to_tex = if smart || scrolling { None } else { p.texture(ctx, &l.disp, p.current, px, now) };
     // Transition progress.
-    let mut drawn = false;
+    let mut drawn = scrolling;
     if let Some(a) = &p.anim {
         let raw = ((now - a.start) / a.dur.max(1e-3)).clamp(0.0, 1.0);
         if raw >= 1.0 {
@@ -122,7 +129,8 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
             on_screen.image(tex.tex.id(), r, uv, Color32::WHITE.gamma_multiply(f.to_alpha));
         }
     }
-    if p.anim.is_none() {
+    if p.anim.is_none() && !(nested && scrolling) {
+        p.anim_tex = None;
         p.anim_renderer.clear();
     }
     // Finished closing animations go (after drawing, so they stayed paired with the layout).
@@ -144,11 +152,15 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
 /// frames' resolution. The transition's clock starts
 /// once its first frame is ready.
 fn smart_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, l: &Layout, e: f64, now: f64) -> bool {
-    let Some(a) = &p.anim else { return false };
+    let Some(a) = &mut p.anim else { return false };
     let px = l.scale * f64::from(ctx.pixels_per_point());
     #[cfg(not(target_arch = "wasm32"))]
     let t0 = std::time::Instant::now();
-    let tmp = smart_interpolate(&a.from_doc, a.from_frame, &l.disp, p.current, e);
+    if a.plan.as_ref().is_none_or(|(rev, _)| *rev != p.rev) {
+        a.plan = Some((p.rev, SmartPlan::new(&a.from_doc, a.from_frame, &l.disp, p.current)));
+    }
+    let Some((_, plan)) = &a.plan else { return false };
+    let tmp = interpolate(&a.from_doc, a.from_frame, &l.disp, p.current, e, plan);
     let bounds = figcraft_render::export_bounds(&tmp, p.current).and_then(|bounds| {
         let visible = l.screen.intersect(painter.clip_rect());
         if !visible.is_positive() {
@@ -163,21 +175,8 @@ fn smart_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, 
     let detail = if p.view.high_quality_animation { 1.0 } else { p.anim_detail };
     let mut drawn = false;
     if let Some(b) = bounds
-        && let Some((img, b)) = frame_image(p, tmp, b, texture_scale(ctx, b, px) * detail, now)
+        && let Some((tex, b)) = motion_texture(p, ctx, tmp, b, texture_scale(ctx, b, px) * detail, now)
     {
-        #[cfg(test)]
-        p.uploaded.push((None, img.clone()));
-        let tex = match &mut p.anim_tex {
-            Some(t) => {
-                t.set(img, egui::TextureOptions::LINEAR);
-                t.clone()
-            }
-            None => {
-                let t = ctx.load_texture("present-anim", img, egui::TextureOptions::LINEAR);
-                p.anim_tex = Some(t.clone());
-                t
-            }
-        };
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         painter.with_clip_rect(l.screen).image(tex.id(), l.place.rect(b), uv, Color32::WHITE);
         drawn = true;
@@ -208,6 +207,56 @@ fn smart_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, 
     drawn
 }
 
+/// Carousels move inside the screen. Keep the static surroundings and update only changed pixels.
+fn nested_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, l: &Layout, px: f64, now: f64) -> bool {
+    let Some(bounds) = figcraft_render::export_bounds(&l.disp, p.current) else { return false };
+    let visible = l.clip.intersect(painter.clip_rect());
+    let (a, b) = (l.place.page(visible.min), l.place.page(visible.max));
+    let crop = bounds.intersect(figcraft_geom::Rect::new(a.x, a.y, b.x, b.y));
+    if crop.width() <= 0. || crop.height() <= 0. {
+        return false;
+    }
+    let Some((tex, actual)) = motion_texture(p, ctx, l.disp.clone(), crop, texture_scale(ctx, crop, px), now) else { return false };
+    painter.with_clip_rect(visible).image(tex.id(), l.place.rect(actual), Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)), Color32::WHITE);
+    ctx.request_repaint();
+    true
+}
+
+fn motion_texture(
+    p: &mut Presenter,
+    ctx: &egui::Context,
+    doc: figcraft_doc::Document,
+    bounds: figcraft_geom::Rect,
+    scale: f64,
+    now: f64,
+) -> Option<(egui::TextureHandle, figcraft_geom::Rect)> {
+    let profile = doc.color_profile;
+    let (img, actual) = frame_image(p, doc, bounds, scale, now, true)?;
+    if let Some(image) = img {
+        #[cfg(test)]
+        p.uploaded.push((None, image.clone()));
+        if let Some(t) = &mut p.anim_tex {
+            t.set(image, egui::TextureOptions::LINEAR);
+        } else {
+            p.anim_tex = Some(ctx.load_texture("present-anim", image, egui::TextureOptions::LINEAR));
+        }
+    } else {
+        let pix = p.anim_renderer.image()?;
+        let patches = crate::render_worker::screen_patches(pix, p.anim_renderer.patched()?, profile)?;
+        let texture = p.anim_tex.as_mut()?;
+        for (pos, image) in patches {
+            #[cfg(test)]
+            {
+                p.motion_patch_pixels += image.pixels.len();
+            }
+            texture.set_partial(pos, image, egui::TextureOptions::LINEAR);
+        }
+        #[cfg(test)]
+        p.uploaded.push((None, crate::render_worker::screen_image(pix, profile)));
+    }
+    Some((p.anim_tex.clone()?, actual))
+}
+
 /// Reuse the static parts of a prototype instead of rasterising the entire screen every frame.
 /// Animated image fills use the timed renderer; retained view rendering handles static artwork.
 pub(super) fn frame_image(
@@ -216,24 +265,32 @@ pub(super) fn frame_image(
     bounds: figcraft_geom::Rect,
     scale: f64,
     now: f64,
-) -> Option<(egui::ColorImage, figcraft_geom::Rect)> {
+    motion: bool,
+) -> Option<(Option<egui::ColorImage>, figcraft_geom::Rect)> {
+    if !motion {
+        p.anim_tex = None;
+    }
     let id = p.current;
     if figcraft_render::images::animation_clock(&doc, id, now).is_some() {
         p.anim_renderer.clear();
         let pix = figcraft_render::render_area_at(&doc, &[id], bounds, scale, now)?;
-        return Some((crate::render_worker::screen_image(&pix, doc.color_profile), bounds));
+        return Some((Some(crate::render_worker::screen_image(&pix, doc.color_profile)), bounds));
     }
     let page = doc.page_of(id)?;
     let profile = doc.color_profile;
     let (w, h) = figcraft_render::area_pixels(bounds, scale);
     let view = figcraft_render::View { origin: (bounds.x0, bounds.y0), scale, width: w as u32, height: h as u32 };
     let opts = figcraft_render::Options { background: Some(figcraft_color::Color::TRANSPARENT), solo: Some(id), ..Default::default() };
-    let (view, pixels, work) = p.anim_renderer.render(&std::sync::Arc::new(doc), page, &view, &opts)?;
+    let (view, _, work) = p.anim_renderer.render(&std::sync::Arc::new(doc), page, &view, &opts)?;
     #[cfg(test)]
     p.anim_work.push(work);
     #[cfg(not(test))]
     let _ = work;
-    Some((crate::render_worker::screen_image(pixels, profile), view.page_rect()))
+    let pixels = p.anim_renderer.image()?;
+    let partial = motion
+        && p.anim_tex.as_ref().is_some_and(|t| t.size() == [pixels.width() as usize, pixels.height() as usize])
+        && p.anim_renderer.patched().is_some();
+    Some(((!partial).then(|| crate::render_worker::screen_image(pixels, profile)), view.page_rect()))
 }
 
 /// Milliseconds a smart-animate frame may take to build and render, so the transition plays at

@@ -516,6 +516,28 @@ mod tests {
         std::fs::canonicalize(root).unwrap()
     }
     #[test]
+    fn detaching_a_document_takes_its_unsaved_code_with_it() {
+        let mut u = Ui::new(figcraft_engine::Session::new());
+        u.ctx.set_embed_viewports(false);
+        let uid = u.app.session.ds().unwrap().uid;
+        let w = &mut u.app.ui.code_project;
+        w.owner = Some(uid);
+        w.code = true;
+        w.file = Some("App.tsx".into());
+        w.text = "unsaved".into();
+        u.app.ui.pinned_docs.insert(uid);
+        let id = crate::windows::open(&mut u.app, &u.ctx, Some(0), None, None).unwrap();
+        assert!(!u.app.ui.code_project.code);
+        crate::windows::as_window(&mut u.app, id, |app| {
+            assert!(active(app));
+            assert!(app.ui.pinned_docs.contains(&uid));
+            assert_eq!(app.ui.code_project.text, "unsaved");
+            assert!(app.ui.code_project.dirty());
+        })
+        .unwrap();
+    }
+
+    #[test]
     fn site_toolbar_opens_chat_and_docks_code() {
         let mut u = Ui::new(figcraft_engine::Session::new());
         u.app.session.execute("frame.create", &json!({"name":"Home","width":360,"height":480})).unwrap();
@@ -524,7 +546,15 @@ mod tests {
                 u.frame(vec![]);
             }
             let out = u.frame_output(vec![]);
-            let at = text_center(&flat(&out.shapes), name);
+            let at = if name == "Code" {
+                u.ctx.enable_accesskit();
+                u.frame(vec![]);
+                let tree = u.frame_output(vec![]).platform_output.accesskit_update.unwrap();
+                let b = tree.nodes.iter().find(|(_, n)| n.label() == Some("Code workspace")).unwrap().1.bounds().unwrap();
+                egui::pos2(((b.x0 + b.x1) / 2.) as f32, ((b.y0 + b.y1) / 2.) as f32)
+            } else {
+                text_center(&flat(&out.shapes), name)
+            };
             u.button(at, true);
             u.button(at, false);
         }
@@ -600,6 +630,12 @@ mod tests {
         w.load(&mut app, path, "src/App.tsx");
         assert_eq!(w.text, "// external change");
         let _ = std::fs::remove_dir_all(parent);
+    }
+}
+
+pub(crate) fn transfer(from: &mut crate::UiState, to: &mut crate::UiState, uid: u64) {
+    if from.code_project.owner == Some(uid) {
+        to.code_project = std::mem::take(&mut from.code_project);
     }
 }
 

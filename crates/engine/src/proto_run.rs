@@ -166,6 +166,28 @@ pub fn change_to_target(doc: &Document, node: NodeId, dest: NodeId) -> Option<No
     std::iter::once(node).chain(doc.ancestors(node)).find(in_set).or_else(|| crate::components::owning_instance(doc, node))
 }
 
+/// Traverse siblings in the same order as the renderer, preserving mask groups.
+/// Keep parents before descendants so nested hit regions inherit their clips.
+pub fn paint_subtree(doc: &Document, root: NodeId) -> Vec<NodeId> {
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        if out.len() > 5_000_000 {
+            break;
+        }
+        let Some(n) = doc.node(id) else { continue };
+        out.push(id);
+        if n.layout.as_ref().is_some_and(|l| l.reverse_z) {
+            for run in doc.paint_runs(n).into_iter().rev() {
+                stack.extend(n.children[run].iter().rev());
+            }
+        } else {
+            stack.extend(n.children.iter().rev());
+        }
+    }
+    out
+}
+
 /// The hotspots of the screen `root` (a presented frame or overlay): its visible layers with
 /// interactions, bottom-most first, with their bounds on the page clipped by the frames around
 /// them that clip content (the presenter flashes them after a click where nothing reacts).
@@ -173,7 +195,7 @@ pub fn hotspots(doc: &Document, root: NodeId) -> Vec<(NodeId, Rect)> {
     let mut out = Vec::new();
     // Each visible layer's clip: its bounds cut by the clipping frames around it (inside `root`).
     let mut clips: HashMap<NodeId, Option<Rect>> = HashMap::new();
-    for id in doc.subtree(root) {
+    for id in paint_subtree(doc, root) {
         let Some(n) = doc.node(id) else { continue };
         let parent_clip = match n.parent.filter(|_| id != root) {
             Some(p) => match clips.get(&p) {

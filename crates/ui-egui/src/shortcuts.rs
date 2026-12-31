@@ -572,7 +572,11 @@ fn key_event(app: &mut FigApp, key: Key, physical: Option<Key>, m: Modifiers, re
             if matches!(b.id, "edit.undo" | "edit.redo") && crate::selection_spacing::cancel(app, ctx) {
                 return true;
             }
-            run_binding(app, b.id);
+            if b.id == "view.focusMode" && app.session.doc().is_ok_and(figcraft_engine::board::is_board) {
+                run_binding(app, "select.next");
+            } else {
+                run_binding(app, b.id);
+            }
         }
         return true;
     }

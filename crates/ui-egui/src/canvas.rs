@@ -87,6 +87,8 @@ pub struct CanvasState {
     /// The coarse image of the area around the view ([`render_worker::Surround`]), shown where
     /// the texture doesn't reach, and the file and page it is of.
     surround: Option<(egui::TextureHandle, figcraft_render::View, (u64, NodeId))>,
+    // Share the worker's low-resolution image with the sidebar compositor.
+    surround_pixels: Option<Arc<egui::ColorImage>>,
     submitted: Option<JobKey>,
     /// The dragged layers drawn from a texture of their own while the base render stays put
     /// ([`drag_sprite`]), and the gesture (its start document, held weakly) that can't have one.
@@ -203,6 +205,7 @@ impl Default for CanvasState {
             sharp: None,
             kept: Vec::new(),
             surround: None,
+            surround_pixels: None,
             submitted: None,
             sprite: None,
             sprite_declined: None,
@@ -590,6 +593,8 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
         && let render_worker::Pixels::Whole(image) = around.image
     {
         let of = (around.uid, around.page);
+        let image = Arc::new(image);
+        app.canvas.surround_pixels = Some(Arc::clone(&image));
         match &mut app.canvas.surround {
             Some((t, view, at)) => {
                 t.set(image, egui::TextureOptions::LINEAR);
@@ -622,10 +627,21 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
         }
         _ => None,
     };
+    // Use the same page check and screen projection as the panning preview.
+    // Never change the editable viewport or its pointer coordinate system.
+    let backdrop = surround
+        .and_then(|(_, bounds)| app.canvas.surround_pixels.as_ref().map(|im| (im, bounds)))
+        .or_else(|| image.and_then(|(_, bounds)| app.canvas.tex_pixels.as_ref().map(|im| (im, bounds))));
+    if let Some((pixels, bounds)) = backdrop {
+        crate::glass::backdrop(&ctx, pixels, bounds, bg);
+    }
     app.canvas.uncovered = background::paint(&painter, rect, bg, image.map(|(_, r)| r), surround);
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     if let Some((texture, image_rect)) = image {
         painter.image(texture, image_rect, uv, Color32::WHITE);
+        if let Some(pixels) = &app.canvas.tex_pixels {
+            crate::glass::canvas(&ctx, pixels, image_rect, rect);
+        }
         if let Some((sharp, v)) = app.canvas.sharper() {
             let zoom = app.session.ds().map(|d| d.view.zoom).unwrap_or(1.0);
             painter.image(sharp.id(), presented_image_rect(app.to_screen(v.origin.0, v.origin.1), v, zoom, ppp, false), uv, Color32::WHITE);
@@ -665,7 +681,16 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
     crate::live::agent::draw(app, &painter, &ctx);
     crate::live::chat_box(app, &ctx);
     // The other banners float below the strip that says the session is disconnected.
-    let banners = rect.with_min_y(rect.min.y + crate::live::connection_banner(app, &ctx, rect));
+    // Status messages must not cover floating tabs or their branch menus.
+    let header = if app.ui.studio_chrome {
+        crate::tabs::STUDIO_HEIGHT
+    } else if app.ui.floating_tabs {
+        crate::tabs::HEIGHT
+    } else {
+        0.
+    };
+    let area = rect.with_min_y((rect.top() + header).min(rect.bottom()));
+    let banners = area.with_min_y(area.top() + crate::live::connection_banner(app, &ctx, area));
     crate::live::spotlight_banner(app, &ctx, banners);
     crate::comments::popovers(app, &ctx);
     crate::versions::preview_banner(app, &ctx, banners);

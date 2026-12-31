@@ -323,13 +323,32 @@ fn property_summary(ui: &mut Ui, name: &str, value: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let label = format!("{name} · {value}");
     let width = (ui.available_width() - 2.0 * BUTTON - 2.0 * widgets::GUTTER).max(24.0);
-    let shown = widgets::elide(ui, &label, (width - 12.0).max(12.0));
-    let response = ui.add_sized(
-        vec2(width, widgets::FIELD_H),
-        egui::Button::new(egui::RichText::new(shown).font(crate::theme::regular(11.0)).color(t.text)).fill(t.field).stroke(egui::Stroke::NONE),
-    );
-    crate::a11y::named_button(&response, &label);
-    response.on_hover_text(label)
+    let (rect, response) = ui.allocate_exact_size(vec2(width, widgets::FIELD_H), Sense::click());
+    ui.painter().rect_filled(rect, 7, if response.hovered() { t.hover } else { t.field });
+    let rtl = widgets::rtl(ui);
+    let start = egui::pos2(if rtl { rect.right() - 6. } else { rect.left() + 6. }, rect.center().y);
+    let room = (width - 12.).max(12.);
+    let shown = widgets::elide(ui, name, room);
+    let font = crate::theme::regular(11.);
+    let text = crate::bidi::paint_name_from(ui.painter(), start, rtl, &shown, font.clone(), t.text, room);
+    let summary = format!(" · {value}");
+    let extra = (room - text.width()).max(0.);
+    let suffix = widgets::elide(ui, &summary, extra);
+    if extra > 12. {
+        let at = egui::pos2(if rtl { text.left() } else { text.right() }, start.y);
+        crate::bidi::paint_name_from(ui.painter(), at, rtl, &suffix, font, t.text_secondary, extra);
+    }
+    crate::a11y::property_button(&response, &label, name);
+    if shown != name {
+        response.on_hover_ui(|ui| {
+            ui.label(name);
+            ui.label(value);
+        })
+    } else if suffix != summary {
+        response.on_hover_text(label)
+    } else {
+        response
+    }
 }
 
 fn summary_editor(app: &mut FigApp, owner: NodeId, name: &str, response: &egui::Response) {

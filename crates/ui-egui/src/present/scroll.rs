@@ -46,6 +46,13 @@ impl Presenter {
         match t {
             Scroller::Frame(f) => {
                 if self.scroll.get(&f) != Some(&v) {
+                    self.nested_moved |= f != self.current;
+                    if f == self.current
+                        && let Some(strip) = &mut self.strip
+                        && strip.rev == self.rev
+                    {
+                        strip.rev += 1;
+                    }
                     self.scroll.insert(f, v);
                     self.rev += 1;
                 }
@@ -328,8 +335,10 @@ pub fn raise_fixed(doc: &mut Document) {
         .nodes()
         .filter(|n| !matches!(n.kind, NodeKind::Page { .. }) && n.children.iter().any(fixed))
         .filter_map(|n| {
-            let (top, mut order): (Vec<NodeId>, Vec<NodeId>) = n.children.iter().partition(|c| fixed(c));
-            order.extend(top);
+            // First on top draws the first child last. Keep both groups stable.
+            let first_on_top = n.layout.as_ref().is_some_and(|layout| layout.reverse_z);
+            let (mut order, rest): (Vec<NodeId>, Vec<NodeId>) = n.children.iter().partition(|c| fixed(c) == first_on_top);
+            order.extend(rest);
             (order != n.children).then_some((n.id, order))
         })
         .collect();
@@ -343,8 +352,7 @@ pub fn raise_fixed(doc: &mut Document) {
 /// Scrolling frames under the screen point `q`, innermost first: those of `root` (in the display
 /// document `disp`) that can scroll (`base` is the player's document without scroll offsets).
 pub(super) fn scrollers_at(p: &Presenter, base: &Document, disp: &Document, root: NodeId, place: &Place, q: Pos2) -> Vec<NodeId> {
-    let mut out: Vec<NodeId> = disp
-        .subtree(root)
+    let mut out: Vec<NodeId> = figcraft_engine::proto_run::paint_subtree(disp, root)
         .into_iter()
         .filter(|f| disp.node(*f).is_some_and(|n| n.visible && (n.overflow != Overflow::None || *f == root)))
         .filter(|f| disp.world_bounds(*f).is_some_and(|b| place.rect(b).contains(q)))

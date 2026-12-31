@@ -47,6 +47,13 @@ pub(super) fn player(p: &mut Presenter, ui: &mut Ui, rect: Rect, now: f64, chrom
         for (f, from, to) in &sa.frames {
             p.scroll.insert(*f, (lerp(from.0, to.0, e), lerp(from.1, to.1, e)));
         }
+        p.nested_moved |= sa.frames.iter().any(|(f, _, _)| *f != p.current);
+        if !p.nested_moved
+            && let Some(strip) = &mut p.strip
+            && strip.rev == p.rev
+        {
+            strip.rev += 1;
+        }
         p.rev += 1;
         if raw >= 1.0 {
             p.scroll_anim = None;

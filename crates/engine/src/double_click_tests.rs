@@ -240,3 +240,41 @@ fn a_double_click_on_a_text_side_edge_sets_auto_width() {
     assert_eq!((editing(&s), mode(&s)), (Some(t), fixed), "editing keeps its mode");
     crate::textedit::end(&mut s).unwrap();
 }
+
+#[test]
+fn entering_a_group_preserves_a_pending_edit_as_one_undo_step() {
+    for jitter in [0., 1.] {
+        let mut s = Session::new();
+        let (group, text) = scene(&mut s);
+        let old = s.doc().unwrap().node(group).unwrap().opacity;
+        s.begin_interaction("Opacity").unwrap();
+        s.preview(|doc, _| {
+            doc.get_mut(group).unwrap().opacity = 0.42;
+            Ok(())
+        })
+        .unwrap();
+        double_click(&mut s, 100., 70., jitter, 1.);
+        assert_eq!(s.doc().unwrap().node(group).unwrap().opacity, 0.42);
+        assert!(s.selection().contains(&text) || editing(&s) == Some(text));
+        assert_eq!(s.undo_labels(1), ["Opacity"]);
+        assert!(s.undo().unwrap());
+        assert_eq!(s.doc().unwrap().node(group).unwrap().opacity, old);
+        assert!(s.redo().unwrap());
+        assert_eq!(s.doc().unwrap().node(group).unwrap().opacity, 0.42);
+    }
+}
+
+#[test]
+fn a_second_press_without_the_previous_release_keeps_the_move() {
+    let mut s = Session::new();
+    let (group, _) = scene(&mut s);
+    let old = origin(&s, group);
+    send(&mut s, PointerKind::Down, 100., 70., 1.);
+    send(&mut s, PointerKind::Move, 140., 110., 1.);
+    let moved = origin(&s, group);
+    assert_ne!(moved, old);
+    double_click(&mut s, 140., 110., 0., 1.);
+    assert_eq!(origin(&s, group), moved);
+    assert!(s.undo().unwrap());
+    assert_eq!(origin(&s, group), old);
+}

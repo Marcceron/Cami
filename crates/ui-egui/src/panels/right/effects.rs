@@ -13,7 +13,11 @@ pub(crate) fn effects(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[Node
     let ids = sel.to_vec();
     let list = common(doc, sel, |n| n.effects.clone());
     let empty = list.as_ref().is_none_or(|l| l.is_empty());
-    let (clicked, header) = widgets::section_header_resp(ui, tr("Effects"), &[(Icon::Styles, tr("Styles")), (Icon::Plus, tr("Add effect"))], empty);
+    let (clicked, header, folded) =
+        widgets::inspector_header(app, ui, "effects", tr("Effects"), &[(Icon::Styles, tr("Styles")), (Icon::Plus, tr("Add effect"))], empty);
+    if folded {
+        return;
+    }
     if let Some(i) = clicked {
         if i == 1 {
             app.run("effect.add", json!({"ids": ids, "type": "dropShadow"}));

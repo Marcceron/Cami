@@ -107,6 +107,12 @@ pub const DEV_CHANGED: Color32 = Color32::from_rgb(0xA7, 0x5B, 0x00);
 pub const DEV_COMPLETED: Color32 = Color32::from_rgb(0x6E, 0x6E, 0x73);
 
 impl Tokens {
+    /// Composite over the frosted panel so a bright or dark canvas cannot
+    /// bring the panel background up to the same grey as a fixed border.
+    pub fn sidebar_divider(&self) -> Color32 {
+        if self.dark { Color32::from_white_alpha(39) } else { Color32::from_black_alpha(39) }
+    }
+
     pub fn light() -> Self {
         Self {
             dark: false,
@@ -162,7 +168,7 @@ impl Tokens {
         Self {
             dark: true,
             bg: Color32::from_rgb(0x2C, 0x2C, 0x2C),
-            panel: Color32::from_rgb(0x2C, 0x2C, 0x2C),
+            panel: Color32::from_gray(0x26),
             canvas: Color32::from_rgb(0x1E, 0x1E, 0x1E),
             border: Color32::from_rgb(0x44, 0x44, 0x44),
             border_strong: Color32::from_rgb(0x55, 0x55, 0x55),
@@ -174,7 +180,7 @@ impl Tokens {
             // White, as the text beside them.
             icon: Color32::WHITE,
             icon_secondary: Color32::from_rgb(0xD0, 0xD0, 0xD0),
-            layer_icon: Color32::from_gray(0xA6),
+            layer_icon: Color32::from_gray(0xC2),
             hover: Color32::from_rgb(0x38, 0x38, 0x38),
             pressed: Color32::from_rgb(0x44, 0x44, 0x44),
             field: Color32::from_rgb(0x38, 0x38, 0x38),
@@ -184,7 +190,7 @@ impl Tokens {
             accent_on: ACCENT_ON,
             accent_text: Color32::from_rgb(0x52, 0xE9, 0xB7),
             selected_row: Color32::from_rgb(0x16, 0x42, 0x36),
-            selected_row_child: Color32::from_rgb(0x12, 0x37, 0x2D),
+            selected_row_child: Color32::from_rgb(0x1D, 0x20, 0x1F),
             // 5.4:1 on the panel, 4.6:1 on the selected component row, 4.5:1 on a hovered row
             // (the canvas purple reaches 3.1:1 and 2.7:1, #1903).
             component: Color32::from_rgb(0xD2, 0x7C, 0xFF),
@@ -198,7 +204,7 @@ impl Tokens {
             padding_grip: Color32::from_rgb(0xF2, 0x48, 0x8C),
             padding_grip_border: Color32::WHITE,
             tab_bar: Color32::from_rgb(0x1E, 0x1E, 0x1E),
-            tab_active: Color32::from_rgb(0x2C, 0x2C, 0x2C),
+            tab_active: Color32::from_gray(0x26),
             shadow: Color32::from_black_alpha(90),
             menu: Color32::from_rgb(0x1E, 0x1E, 0x1E),
             menu_text: Color32::from_rgb(0xFF, 0xFF, 0xFF),
@@ -229,6 +235,7 @@ pub fn apply(ctx: &Context, t: Tokens) {
 /// [`apply`], with egui's own animations (hover fades, openings, smooth scrolling to a target) off
 /// when the system or the preferences ask for reduced motion. Prototype transitions still play.
 pub fn apply_with(ctx: &Context, t: Tokens, reduce_motion: bool) {
+    ctx.add_plugin(crate::glass::Glass::default());
     ctx.data_mut(|d| d.insert_temp(tokens_id(), t));
     ctx.set_visuals(visuals(t));
     ctx.global_style_mut(|s| {
@@ -342,9 +349,12 @@ pub fn install_fonts(ctx: &Context, system: bool, cjk: u8) {
     let appearance = crate::appearance::assets();
     let regular = appearance.regular.as_deref().or_else(|| find("Inter", "Regular"));
     let semibold = appearance.semibold.as_deref().or_else(|| find("Inter", "SemiBold")).or_else(|| find("Inter", "Bold"));
-    if let Some(icons) = appearance.phosphor.as_deref() {
-        fonts.font_data.insert("phosphor-light".into(), Arc::new(FontData::from_static(icons)));
-        fonts.families.insert(crate::icons::phosphor::family(), vec!["phosphor-light".into()]);
+    for (name, bytes) in [
+        ("phosphor-light", appearance.phosphor.as_deref().unwrap_or(include_bytes!("../../../cami/macos/Resources/Appearance/Phosphor-Light.ttf"))),
+        ("phosphor-fill", include_bytes!("../../../cami/macos/Resources/Appearance/Phosphor-Fill.ttf").as_slice()),
+    ] {
+        fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
+        fonts.families.insert(egui::FontFamily::Name(name.into()), vec![name.into()]);
     }
     if let Some(r) = regular {
         fonts.font_data.insert("inter".into(), Arc::new(FontData::from_static(r)));

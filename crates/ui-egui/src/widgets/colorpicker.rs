@@ -19,6 +19,7 @@ use crate::widgets;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PickerTarget {
+    IconColor,
     PageBackground,
     SelectionColor {
         targets: Vec<figcraft_engine::selection_colors::PaintTarget>,
@@ -90,6 +91,7 @@ fn current_paint(app: &FigApp, target: &PickerTarget) -> Option<Paint> {
             }
             targets.first()?.paint(doc)
         }
+        PickerTarget::IconColor => Some(Paint::solid(app.ui.icon_color)),
         PickerTarget::PageBackground => match &doc.node(app.session.page().ok()?)?.kind {
             NodeKind::Page { background, .. } => Some(Paint::solid(*background)),
             _ => None,
@@ -138,7 +140,7 @@ fn current_paint(app: &FigApp, target: &PickerTarget) -> Option<Paint> {
 /// The command and its params that write `paint` to `target`, when the target can take it.
 fn paint_command(app: &FigApp, target: &PickerTarget, paint: &Paint) -> Option<(&'static str, serde_json::Value)> {
     Some(match target {
-        PickerTarget::PluginField { .. } => return None,
+        PickerTarget::IconColor | PickerTarget::PluginField { .. } => return None,
         PickerTarget::SelectionColor { targets, .. } => ("selection.setPaint", json!({"targets": targets, "paint": paint})),
         PickerTarget::PageBackground => {
             let c = paint.solid_color().unwrap_or(Color::DEFAULT_PAGE);
@@ -175,6 +177,15 @@ fn paint_command(app: &FigApp, target: &PickerTarget, paint: &Paint) -> Option<(
 
 /// Write `paint` to the target. `live` edits are part of an ongoing drag.
 fn write(app: &mut FigApp, target: &PickerTarget, paint: &Paint, live: bool) {
+    if matches!(target, PickerTarget::IconColor) {
+        if let Some(color) = paint.solid_color() {
+            app.ui.icon_color = color;
+            if !live {
+                remember_recent(app, color);
+            }
+        }
+        return;
+    }
     if let PickerTarget::PluginField { plugin, control, .. } = target {
         let hex = paint.solid_color().unwrap_or(Color::BLACK).to_css_hex();
         let (plugin, control) = (plugin.clone(), control.clone());
@@ -222,6 +233,9 @@ fn finish(app: &mut FigApp) {
 /// Finish the picker's edit. `record`: the colour it ends on is a choice for the recent colours
 /// (not when the picker was only closed because its layers went away or changed).
 fn finish_with(app: &mut FigApp, record: bool) {
+    if matches!(app.ui.picker, Some(PickerTarget::IconColor)) {
+        return;
+    }
     if let Some(PickerTarget::PluginField { plugin, control, pending: Some(hex) }) = app.ui.picker.clone() {
         crate::plugins_ui::set_field(app, &plugin, &control, &hex);
         app.ui.picker = Some(PickerTarget::PluginField { plugin, control, pending: None });
@@ -1187,7 +1201,16 @@ fn show_picker(app: &mut FigApp, ctx: &egui::Context) {
         PickerTarget::PluginField { plugin, .. } => crate::plugins_ui::field_window(app, ctx, plugin).map(|r| pos2(r.min.x - 248.0, r.min.y)),
         _ => None,
     };
-    let open = beside.map(Open::At).unwrap_or_else(|| beside_design_panel(app, screen, app.ui.picker_button.map_or(140.0, |r| r.min.y)));
+    let open = if target == PickerTarget::IconColor {
+        let top = app.ui.picker_button.map_or(140., |r| r.top());
+        if app.ui.mirrored {
+            Open::Anchor(pos2(screen.right() - app.ui.left_width - 8., top))
+        } else {
+            Open::AnchorMirrored(pos2(screen.left() + app.ui.left_width + 8., top))
+        }
+    } else {
+        beside.map(Open::At).unwrap_or_else(|| beside_design_panel(app, screen, app.ui.picker_button.map_or(140.0, |r| r.min.y)))
+    };
     // The colour picker's own header — title 16 in, the X 8 in from the right — is the shared
     // popover's chrome now; the picker keeps its body. Its area id is [`window_id`], the one the
     // style picker looks up to tell a press in here from one outside.
@@ -1218,6 +1241,7 @@ fn show_picker(app: &mut FigApp, ctx: &egui::Context) {
                 | PickerTarget::Variable { .. }
                 | PickerTarget::PluginField { .. }
                 | PickerTarget::Ink { .. }
+                | PickerTarget::IconColor
         ) {
             paint_type_row(ui, app, &target, &mut paint);
         }
@@ -1229,6 +1253,7 @@ fn show_picker(app: &mut FigApp, ctx: &egui::Context) {
                 | PickerTarget::Variable { .. }
                 | PickerTarget::PluginField { .. }
                 | PickerTarget::Ink { .. }
+                | PickerTarget::IconColor
         ) {
             blend_row(ui, app, &target, &mut paint);
         }
@@ -1804,6 +1829,24 @@ mod selection_color_tests {
         let targets = collect(app.session.doc().unwrap(), &[a, b])[0].targets.clone();
         crate::selection_colors::toggle(&mut app, targets, None);
         (app, a, b)
+    }
+
+    #[test]
+    fn icon_color_is_only_an_insertion_preference() {
+        let (mut app, a, _) = setup();
+        app.open_picker(PickerTarget::IconColor, None);
+        let before = app.session.undo_depth();
+        let original = app.session.doc().unwrap().node(a).unwrap().fills.clone();
+        let color = Color::from_hex("11CC9980").unwrap();
+        for live in [true, false] {
+            write(&mut app, &PickerTarget::IconColor, &Paint::solid(color), live);
+            assert_eq!(current_paint(&app, &PickerTarget::IconColor).unwrap().solid_color(), Some(color));
+            assert!(app.session.ds().unwrap().interaction.is_none());
+        }
+        close(&mut app);
+        assert_eq!(app.ui.icon_color.to_css_hex(), "#11CC9980");
+        assert_eq!(app.session.undo_depth(), before);
+        assert_eq!(app.session.doc().unwrap().node(a).unwrap().fills, original);
     }
 
     #[test]

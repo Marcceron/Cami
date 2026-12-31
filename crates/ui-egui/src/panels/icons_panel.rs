@@ -45,9 +45,6 @@ struct Choice {
     variant: String,
     query: String,
     size: f64,
-    color: Color,
-    /// The colour field's text (kept while it doesn't name a colour).
-    color_text: String,
     /// Find by drawing is open.
     sketching: bool,
     /// The drawing: strokes of points in the drawing area (points from its top-left).
@@ -58,17 +55,7 @@ struct Choice {
 
 impl Default for Choice {
     fn default() -> Self {
-        Self {
-            library: "",
-            variant: String::new(),
-            query: String::new(),
-            size: 24.0,
-            color: Color::BLACK,
-            color_text: Color::BLACK.to_hex(),
-            sketching: false,
-            strokes: Vec::new(),
-            drawing: false,
-        }
+        Self { library: "", variant: String::new(), query: String::new(), size: 24.0, sketching: false, strokes: Vec::new(), drawing: false }
     }
 }
 
@@ -108,7 +95,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     if !lib.variants.contains(&c.variant.as_str()) {
         c.variant = lib.variants[0].to_string();
     }
-    controls(ui, &installed, lib, &mut c);
+    controls(app, ui, &installed, lib, &mut c);
     sketch_pad(ui, &mut c);
     let names = icons::names(lib, &c.variant);
     let (hits, fresh) = sketch_hits(ui, lib, &c);
@@ -125,7 +112,10 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     };
     // A new ranking starts at its best matches, wherever the list was scrolled to.
     if let Some(name) = tiles(ui, lib, &c, &found, fresh) {
-        app.run("icons.insert", json!({"library": lib.id, "variant": c.variant, "name": name, "size": c.size, "color": c.color.to_css_hex()}));
+        app.run(
+            "icons.insert",
+            json!({"library": lib.id, "variant": c.variant, "name": name, "size": c.size, "color": app.ui.icon_color.to_css_hex()}),
+        );
     }
     ui.data_mut(|d| d.insert_temp(choice_id, c));
 }
@@ -183,7 +173,7 @@ fn variant_label(v: &str) -> &'static str {
 }
 
 /// Library and variant, search, size and colour.
-fn controls(ui: &mut Ui, installed: &[&'static Library], lib: &Library, c: &mut Choice) {
+fn controls(app: &mut FigApp, ui: &mut Ui, installed: &[&'static Library], lib: &Library, c: &mut Choice) {
     let w = ui.available_width();
     // The variant names are short; the library's name takes the rest.
     let variant_w = 84.0;
@@ -225,13 +215,13 @@ fn controls(ui: &mut Ui, installed: &[&'static Library], lib: &Library, c: &mut 
             }
         });
         widgets::setting_row(ui, tr("Color"), |ui| {
-            widgets::swatch_named(ui, &Paint::solid(c.color), 16.0, tr("Color"));
-            if let Some(text) = widgets::text_field_named(ui, Id::unique("icons_color"), &c.color_text, widgets::SETTING_CONTROL - 24.0, tr("Color"))
+            let swatch = widgets::swatch_named(ui, &Paint::solid(app.ui.icon_color), 16.0, tr("Color"));
+            app.picker_control(crate::colorpicker::PickerTarget::IconColor, &swatch);
+            let hex = app.ui.icon_color.to_css_hex();
+            if let Some(text) = widgets::text_field_named(ui, Id::unique("icons_color"), &hex[1..], widgets::SETTING_CONTROL - 24.0, tr("Color"))
+                && let Some(color) = Color::from_hex_or_name(&text)
             {
-                if let Some(color) = Color::from_hex_or_name(&text) {
-                    c.color = color.with_alpha(1.0);
-                }
-                c.color_text = c.color.to_hex();
+                app.ui.icon_color = color;
             }
         });
     });

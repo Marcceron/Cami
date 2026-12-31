@@ -96,7 +96,7 @@ pub fn bell(app: &mut FigApp, ui: &mut Ui, t: &Tokens, center: egui::Pos2, size:
         ui.painter().rect_filled(r, egui::CornerRadius::same(5), t.hover);
     }
     let glyph = Rect::from_center_size(r.center(), Vec2::splat(icon));
-    icons::paint(ui.painter(), glyph, Icon::Bell, t.icon);
+    icons::phosphor::header(ui.painter(), glyph, Icon::Bell, t.icon);
     if unread > 0 {
         ui.painter().circle(glyph.right_top() + vec2(-2.0, 3.0), 3.5, ACCENT, egui::Stroke::new(1.5, t.tab_bar));
     }

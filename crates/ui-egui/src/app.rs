@@ -233,6 +233,12 @@ impl FigApp {
         // Bind this input batch before controls or pointer input can replace its composing
         // target/caret. Outgoing IME receipts run after mutation and cannot authorize it.
         let ime_input = shortcuts::ImeInputBaseline::capture(self);
+        // The palette floats over the editor. Reserve Return before the underlying
+        // panels can consume it. Context menus and composition keep their own key.
+        self.ui.palette_submit = self.ui.palette.is_some()
+            && !egui::Popup::is_any_open(&ctx)
+            && ctx
+                .input_mut(|i| !i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))) && i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         let t = theme::Tokens::get(&ctx);
         // The agent's settings are read once, before the first frame lays out the panels: a
         // window last left on the Agent tab opens on it.
@@ -352,11 +358,33 @@ impl FigApp {
         let mobile = self.ui.mobile_panel.filter(|_| narrow);
         self.ui.narrow = narrow;
         // A narrow window shows the right panel when its button asks for it, a board's too.
+        let focus = !hidden && !narrow && self.session.ds().is_ok_and(|d| d.view.focus_mode);
+        #[cfg(not(target_arch = "wasm32"))]
+        let focus = focus && !crate::code_project::active(self);
+        let room = ui.available_rect_before_wrap();
+        if focus {
+            let hold = a11y::overlay_open(self, &ctx) || ctx.text_edit_focused();
+            self.ui.peek = focus_edge(
+                self.ui.peek,
+                room,
+                self.ui.mirrored,
+                [self.ui.left_width, self.ui.right_width],
+                ctx.pointer_hover_pos(),
+                hold || ctx.input(|i| i.pointer.any_down()),
+            );
+        } else {
+            self.ui.peek = None;
+        }
+        let float = self.ui.floating_inspector && !narrow && !hidden && !focus;
         let right_open = (self.right_panel_shown(hidden) && !narrow && !right_minimized) || mobile == Some(MobilePanel::Right);
         #[cfg(not(target_arch = "wasm32"))]
         let right_open = right_open && !crate::code_project::active(self);
+        let right_open = if focus { self.ui.peek == Some(MobilePanel::Right) } else { right_open };
         // A field left for the canvas commits as the panels draw, before the canvas takes the press.
-        canvas::release_fields_for_press(&ctx);
+        let tab_press = ctx.input(|i| i.pointer.press_origin().is_some_and(|p| self.ui.tab_hits.iter().any(|(_, _, r)| r.contains(p))));
+        if !tab_press {
+            canvas::release_fields_for_press(&ctx);
+        }
         // A highlighted fill, stroke or effect row goes with the panel it's in, before it draws.
         crate::property_rows::reconcile(self, &ctx, right_open);
         // A right-to-left UI language mirrors the window: the "left" rail and panel go on the
@@ -376,13 +404,13 @@ impl FigApp {
                 .frame(egui::Frame::NONE.fill(t.panel))
                 .show(ui, |ui| motion::timeline::panel(self, ui));
         }
-        let rail_shown = !hidden && !minimized && (!narrow || mobile == Some(MobilePanel::Left));
+        let rail_shown = !focus && !hidden && !minimized && (!narrow || mobile == Some(MobilePanel::Left));
         if rail_shown && self.session.prefs.nav_bar_auto_hide {
             self.nav_bar_peek(&ctx, ui.available_rect_before_wrap(), mirrored);
         } else {
             self.ui.nav_bar_out = false;
         }
-        if rail_shown && !self.session.prefs.nav_bar_auto_hide {
+        if narrow && rail_shown && !self.session.prefs.nav_bar_auto_hide {
             side(true, "left_rail")
                 .exact_size(layers::RAIL_WIDTH)
                 .resizable(false)
@@ -393,13 +421,16 @@ impl FigApp {
                 });
         }
         // The panels are as wide as asked, less in a window too small for them and the canvas.
-        let left_open = !hidden && !minimized && if narrow { mobile == Some(MobilePanel::Left) } else { !self.ui.left_collapsed };
+        let left_open = !focus && !hidden && !minimized && if narrow { mobile == Some(MobilePanel::Left) } else { !self.ui.left_collapsed };
         let (left_w, right_w) = if narrow {
             let w = (ui.available_width() - MOBILE_STRIP).max(0.0);
             (if left_open { w } else { 0.0 }, w)
         } else {
-            fit_panels(ui.available_width(), left_open.then_some(self.ui.left_width), right_open.then_some(self.ui.right_width))
+            fit_panels(ui.available_width(), left_open.then_some(self.ui.left_width), (right_open && !float && !focus).then_some(self.ui.right_width))
         };
+        // Keep the space egui normally reserves for its separator inside
+        // the glass so the single-pixel stroke cannot expose a gap.
+        let inset = i8::from(self.ui.studio_chrome);
         let rows = ui.available_rect_before_wrap().y_range();
         let mut edges: Vec<(&str, f32, f32, f32)> = Vec::new();
         // The x of the edge facing the canvas of a panel `w` wide on the window's start (left)
@@ -414,9 +445,13 @@ impl FigApp {
                 edges.push(("left", x, left_w, grows));
             }
             side(true, "left_panel")
+                .show_separator_line(!self.ui.studio_chrome)
                 .resizable(false)
                 .exact_size(left_w)
-                .frame(egui::Frame::NONE.fill(t.panel).stroke(egui::Stroke::new(1.0, t.border)))
+                .frame(egui::Frame::NONE.fill(crate::glass::sidebar(t.panel)).inner_margin(egui::Margin {
+                    right: 1 + inset,
+                    ..egui::Margin::same(1)
+                }))
                 .show(ui, |ui| {
                     let label = match self.ui.left_tab {
                         _ if self.ui.versions.open => i18n::tr("Version history"),
@@ -427,32 +462,58 @@ impl FigApp {
                         LeftTab::Icons => i18n::tr("Icons"),
                     };
                     a11y::region(&mut self.ui.nav, ui, a11y::Region::Layers, egui::accesskit::Role::Pane, label);
-                    layers::left_panel(self, ui)
+                    layers::left_panel(self, ui);
                 });
         }
         self.ui.right_panel_rect = None;
         // Set again only by a Design panel that draws the button, so another tab's press dismisses.
         self.ui.layout_settings_button = None;
         self.ui.stroke_settings_button = None;
-        if right_open {
+        if focus && self.ui.peek == Some(MobilePanel::Left) {
+            let size = egui::vec2(self.ui.left_width, room.height());
+            let pos = if mirrored { room.right_top() - egui::vec2(size.x, 0.) } else { room.min };
+            egui::Area::new(egui::Id::unique("focus_left")).fixed_pos(pos).order(egui::Order::Middle).show(&ctx, |ui| {
+                ui.set_width(size.x);
+                ui.set_height(size.y);
+                ui.painter().rect_filled(ui.max_rect(), 0, crate::glass::sidebar(t.panel));
+                a11y::region(&mut self.ui.nav, ui, a11y::Region::Layers, egui::accesskit::Role::Pane, i18n::tr("Layers"));
+                layers::left_panel(self, ui);
+            });
+        }
+        if right_open && (float || focus) {
+            let size = egui::vec2(self.ui.right_width, (room.height() - if float { 48. } else { 0. }).max(120.));
+            let pos = if mirrored { room.min } else { room.right_top() - egui::vec2(size.x, 0.) };
+            let area = if float {
+                egui::Area::new(egui::Id::unique("floating_inspector"))
+                    .default_pos(pos + egui::vec2(if mirrored { 12. } else { -12. }, 12.))
+                    .movable(true)
+            } else {
+                egui::Area::new(egui::Id::unique("focus_right")).fixed_pos(pos)
+            };
+            area.order(egui::Order::Middle).constrain_to(room).show(&ctx, |ui| {
+                ui.set_width(size.x);
+                ui.set_height(size.y);
+                ui.painter().rect_filled(ui.max_rect(), if float { 12 } else { 0 }, crate::glass::sidebar(t.panel));
+                if float {
+                    let (handle, _) = ui.allocate_exact_size(egui::vec2(size.x, 14.), egui::Sense::hover());
+                    ui.painter().rect_filled(egui::Rect::from_center_size(handle.center(), egui::vec2(42., 4.)), 2, t.icon_secondary);
+                }
+                self.draw_inspector(ui);
+            });
+        } else if right_open {
             if !narrow {
                 let (x, grows) = edge(ui, false, right_w);
                 edges.push(("right", x, right_w, grows));
             }
             side(false, "right_panel")
+                .show_separator_line(!self.ui.studio_chrome)
                 .resizable(false)
                 .exact_size(right_w)
-                // No stroke: a frame's stroke is part of its margin, which would take 1 pt off
-                // each side of the panel (240 pt by default). The edge is drawn in `right_panel`.
-                .frame(egui::Frame::NONE.fill(t.panel))
-                .show(ui, |ui| {
-                    let label = right_tab_label(self.ui.right_tab);
-                    a11y::region(&mut self.ui.nav, ui, a11y::Region::Properties, egui::accesskit::Role::Pane, label);
-                    let doc_uid = self.session.ds().ok().map(|d| d.uid);
-                    let cur_sel = self.session.selection().to_vec();
-                    widgets::update_selection_snapshot(ui.ctx(), doc_uid, cur_sel);
-                    right::right_panel(self, ui)
-                });
+                .frame(egui::Frame::NONE.fill(crate::glass::sidebar(t.panel)).inner_margin(egui::Margin {
+                    left: inset,
+                    ..egui::Margin::ZERO
+                }))
+                .show(ui, |ui| self.draw_inspector(ui));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
             #[cfg(not(target_arch = "wasm32"))]
@@ -469,7 +530,18 @@ impl FigApp {
             if let Ok(ds) = self.session.ds_mut() {
                 ds.view.bottom_inset = inset;
             }
-            canvas::show(self, ui, &mut worker);
+            if self.ui.floating_tabs {
+                // Keep side panels below their headers. The canvas alone continues
+                // beneath the independent tab controls, including pointer input.
+                let mut full = rect;
+                full.min.y = ctx.content_rect().top();
+                let mut surface = ui.new_child(egui::UiBuilder::new().max_rect(full));
+                surface.set_clip_rect(full);
+                surface.painter().rect_filled(full, 0, t.canvas);
+                canvas::show(self, &mut surface, &mut worker);
+            } else {
+                canvas::show(self, ui, &mut worker);
+            }
             self.worker = Some(worker);
             if !hidden && mobile.is_none() {
                 ui.scope_builder(egui::UiBuilder::new().id_salt("toolbar"), |ui| {
@@ -490,6 +562,16 @@ impl FigApp {
         }
         // The panels' edges, over the canvas and the panels (drawn after them: they take the press).
         for (name, x, shown, grows) in edges {
+            if self.ui.studio_chrome {
+                // One physical pixel from the header through the body, over both glass surfaces.
+                let scale = ctx.pixels_per_point();
+                let center = ((x * scale).round() - grows * 0.5) / scale;
+                ctx.layer_painter(tabs::floating_layer()).vline(
+                    center,
+                    egui::Rangef::new(ctx.content_rect().top(), rows.max),
+                    egui::Stroke::new(1. / scale, t.sidebar_divider()),
+                );
+            }
             if let Some(w) = Self::panel_edge(ui, name, x, rows, shown, grows) {
                 let (l, r) = if name == "left" { (w, self.ui.right_width) } else { (self.ui.left_width, w) };
                 self.set_panel_widths(l, r);
@@ -595,4 +677,37 @@ impl FigApp {
         self.ui.motion.preview = Some((key, evaluated.clone()));
         Some(evaluated)
     }
+}
+
+impl FigApp {
+    fn draw_inspector(&mut self, ui: &mut egui::Ui) {
+        widgets::sidebar_dividers(ui);
+        let label = right_tab_label(self.ui.right_tab);
+        a11y::region(&mut self.ui.nav, ui, a11y::Region::Properties, egui::accesskit::Role::Pane, label);
+        let uid = self.session.ds().ok().map(|d| d.uid);
+        widgets::update_selection_snapshot(ui.ctx(), uid, self.session.selection().to_vec());
+        right::right_panel(self, ui);
+    }
+}
+
+fn focus_edge(
+    previous: Option<MobilePanel>,
+    room: egui::Rect,
+    rtl: bool,
+    widths: [f32; 2],
+    pointer: Option<egui::Pos2>,
+    hold: bool,
+) -> Option<MobilePanel> {
+    if hold {
+        return previous;
+    }
+    let p = pointer.filter(|p| room.contains(*p))?;
+    let x = if rtl { room.right() - p.x } else { p.x - room.left() };
+    for (i, side) in [MobilePanel::Left, MobilePanel::Right].into_iter().enumerate() {
+        let distance = if i == 0 { x } else { room.width() - x };
+        if distance <= if previous == Some(side) { widths[i] + 6. } else { 6. } {
+            return Some(side);
+        }
+    }
+    None
 }

@@ -88,7 +88,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui) {
     // Only a presentation of an open file can move into a window of its own, which follows it.
     let tab_file = app.ui.present_active.and_then(|id| app.ui.presents.iter().find(|t| t.id == id)).map(|t| t.doc_uid);
     let file_open = tab_file.map_or(app.session.ds().is_ok(), |uid| app.session.docs.iter().any(|d| d.uid == uid));
-    let pop = !view_only && file_open && pops_out(ui.ctx());
+    let pop = !view_only && file_open && app.ui.present_window.is_none() && pops_out(ui.ctx());
     let ended = full(app, ui, &mut pres, Host { live, view_only, window: false, pop, owner: None });
     app.ui.present = Some(pres);
     if view_only {
@@ -602,7 +602,7 @@ fn inspect_panel(app: &mut FigApp, ui: &mut Ui, pres: &Presenter) {
 pub(super) fn layer_at(doc: &Document, root: NodeId, place: &Place, q: Pos2) -> Option<NodeId> {
     let mut hidden: HashSet<NodeId> = HashSet::new();
     let mut hit = None;
-    for id in doc.subtree(root) {
+    for id in figcraft_engine::proto_run::paint_subtree(doc, root) {
         let Some(n) = doc.node(id) else { continue };
         if !n.visible || n.parent.is_some_and(|p| hidden.contains(&p)) {
             hidden.insert(id);

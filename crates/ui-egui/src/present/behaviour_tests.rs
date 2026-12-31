@@ -643,3 +643,24 @@ fn a_nested_instance_changed_back_shows_its_variant() {
 fn a_nested_instance_whose_outer_main_is_deleted_still_changes_and_back() {
     nested_change_to_and_back(true);
 }
+
+/// First on top paints the first child last. A fixed absolute header must also win clicks.
+#[test]
+fn first_on_top_fixed_header_wins_over_scrolling_cover() {
+    let mut s = Session::new();
+    let a = frame(&mut s, "A", 0.0, 300.0, 600.0);
+    let header = rect(&mut s, "Header", a, [0.0, 0.0, 300.0, 60.0]);
+    let feed = rect(&mut s, "Feed", a, [0.0, 0.0, 300.0, 2000.0]);
+    let b = frame(&mut s, "B", 400.0, 300.0, 600.0);
+    for layer in [header, feed] {
+        on(&mut s, layer, json!({"type": "onClick"}), json!({"type": "navigate", "dest": b}), json!({"type": "instant"}), 0);
+    }
+    ex(&mut s, "node.set", json!({"id": header, "props": {"scrollPosition": "fixed"}}));
+    let mut doc = s.doc().unwrap().clone();
+    doc.get_mut(a).unwrap().layout.get_or_insert_with(Default::default).reverse_z = true;
+    doc.get_mut(header).unwrap().child_layout.absolute = true;
+    let mut p = player(doc, a);
+    let shown = p.display().unwrap();
+    assert_eq!(shown.node(a).unwrap().children, [header, feed]);
+    assert_eq!(figcraft_engine::proto_run::hotspots(&shown, a).last().map(|h| h.0), Some(header));
+}

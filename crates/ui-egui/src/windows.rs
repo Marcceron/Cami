@@ -354,7 +354,8 @@ pub fn open(app: &mut FigApp, ctx: &Context, index: Option<usize>, path: Option<
     let (outer, inner) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().inner_rect));
     // A new window opens like the one it comes from: the same tabs, panel widths and pages list
     // height.
-    let ui = UiState {
+    let mut ui = UiState {
+        floating_inspector: app.ui.floating_inspector,
         title_bar: app.ui.title_bar,
         captions: app.ui.captions.clone(),
         right_tab: app.ui.right_tab,
@@ -369,6 +370,11 @@ pub fn open(app: &mut FigApp, ctx: &Context, index: Option<usize>, path: Option<
         size: inner.map_or(Geometry::default().size, |r| r.size()),
         ..Geometry::default()
     };
+    if app.ui.pinned_docs.remove(&uid) {
+        ui.pinned_docs.insert(uid);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::code_project::transfer(&mut app.ui, &mut ui, uid);
     let id = push(app, ui, geo);
     take_tabs(app, id, &[uid], Some(uid));
     app.windows.focused = id;
@@ -582,7 +588,8 @@ pub(crate) fn confirm_close(app: &mut FigApp, ctx: &Context) {
     // A Save as this question started: once its dialog is answered, closing goes on if the file
     // was saved; cancelled or failed, the window stays open.
     if let Some(uid) = app.ui.close_after_save_as {
-        if app.pending_dialog.is_some() {
+        // The native dialog can finish before the background write commits the new path.
+        if app.pending_dialog.is_some() || crate::tabs::file_saving(app, uid) {
             return;
         }
         app.ui.close_after_save_as = None;

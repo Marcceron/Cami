@@ -127,7 +127,9 @@ impl Menu {
         let bar_clicked = ctx.data(|d| d.get_temp::<Id>(bar_key)).is_some_and(|bar| ctx.interaction_snapshot(|i| i.clicked == Some(bar)));
         let popup = if bar_clicked { self.0.close_behavior(egui::PopupCloseBehavior::IgnoreClicks) } else { self.0 };
         let rows_ui = egui::UiBuilder::new().scope_id(rows);
-        popup.show(|ui| {
+        let mut frame = egui::Frame::menu(&ctx.global_style());
+        frame.fill = crate::glass::tint(Tokens::get(&ctx).panel);
+        popup.frame(frame).show(|ui| {
             let window = ui.ctx().content_rect().height();
             let max_height = (window - ui.style().spacing.menu_margin.sum().y - 2.0 * MENU_WINDOW_GAP).max(0.0);
             let rows_height = ui.scope_id().with("menu_rows_height");

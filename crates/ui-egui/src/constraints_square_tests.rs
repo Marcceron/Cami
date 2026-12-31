@@ -40,6 +40,32 @@ fn click(u: &mut Ui, pin: Pin, modifiers: Modifiers) {
 }
 
 #[test]
+fn header_pin_toggles_absolute_and_constraints_without_floating_the_inspector() {
+    let (mut u, r) = child();
+    let f = u.app.session.doc().unwrap().node(r).unwrap().parent.unwrap();
+    u.app.run("layout.add", json!({"ids":[f], "direction":"vertical"}));
+    u.app.run("select.set", json!({"ids":[r]}));
+    u.frame(vec![]);
+    u.frame(vec![]);
+    let pin = u.ctx.read_response(Id::unique("absolute_position_pin")).unwrap().rect.center();
+    let before = u.app.session.undo_depth();
+    for on in [true, false] {
+        u.button(pin, true);
+        u.button(pin, false);
+        u.frame(vec![]);
+        u.frame(vec![]);
+        assert_eq!(u.app.session.doc().unwrap().node(r).unwrap().child_layout.absolute, on);
+        assert_eq!(u.ctx.read_response(Id::unique(("pin_square", Pin::Left))).is_some(), on);
+        assert!(!u.app.ui.floating_inspector);
+        if on {
+            assert_eq!(u.app.session.undo_depth().0, before.0 + 1);
+            click(&mut u, Pin::Right, Modifiers::NONE);
+            assert_eq!(constraints(&u, r).horizontal, HConstraint::Right);
+        }
+    }
+}
+
+#[test]
 fn a_click_pins_a_side_and_shift_adds_or_takes_away_the_other() {
     let (mut u, r) = child();
     click(&mut u, Pin::Right, Modifiers::NONE);

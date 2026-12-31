@@ -70,12 +70,8 @@ fn the_tab_strip_runs_from_the_right_when_mirrored() {
         let xs = tab_xs(&mut u, &["Home", "A", "B", "C"]);
         let reads_on = |a: f32, b: f32| if mirrored { a > b } else { a < b };
         assert!(xs.windows(2).all(|w| reads_on(w[0], w[1])), "mirrored: {mirrored}, Home, A, B, C at {xs:?}");
-        let width = u.screen.x;
-        if mirrored {
-            assert!(xs[0] > width / 2.0 && xs[3] > width / 2.0, "the tabs start at the right: {xs:?}");
-        } else {
-            assert!(xs[3] < width / 2.0, "the tabs start at the left: {xs:?}");
-        }
+        let middle = u.screen.x / 2.;
+        assert!(reads_on(xs[0], middle) && reads_on(xs[1], middle) && reads_on(middle, xs[3]), "centered tabs in reading order: {xs:?}");
     }
 }
 
@@ -115,7 +111,8 @@ fn dragging_a_tab_follows_the_mirrored_order() {
         let xs = tab_xs(&mut u, &["A", "C"]);
         let y = bounds(&mut u, Role::Tab, "A").center().y;
         // A dropped past C, further along the strip: last.
-        let past = if mirrored { xs[1] - 40.0 } else { xs[1] + 40.0 };
+        let end = u.app.ui.tab_hits.last().unwrap().2;
+        let past = if mirrored { end.left() - 4. } else { end.right() + 4. };
         u.drag_to(pos2(xs[0], y), pos2(past, y));
         u.button(pos2(past, y), false);
         u.frame(vec![]);
@@ -149,7 +146,11 @@ fn design_file(mirrored: bool) -> Ui {
 fn the_toolbar_runs_from_the_right_when_mirrored() {
     for mirrored in [false, true] {
         let mut u = design_file(mirrored);
-        let xs = tool_xs(&mut u, &["Move", "Move tools", "Frame", "Rectangle", "Pen", "Text", "Comment", "Actions", "Draw", "Design", "Inspect"]);
+        let xs = if u.app.ui.studio_chrome {
+            tool_xs(&mut u, &["Move", "Move tools", "Frame", "Text", "Rectangle", "Pen", "Comment", "Actions"])
+        } else {
+            tool_xs(&mut u, &["Move", "Move tools", "Frame", "Rectangle", "Pen", "Text", "Comment", "Actions"])
+        };
         let reads_on = |a: f32, b: f32| if mirrored { a > b } else { a < b };
         assert!(xs.windows(2).all(|w| reads_on(w[0], w[1])), "mirrored: {mirrored}, the toolbar at {xs:?}");
         // The pill stays centred under the canvas: only the order of its items flips.
@@ -167,7 +168,7 @@ fn move_tool_after_scroll(mirrored: bool, delta: egui::Vec2) -> (f32, f32) {
     u.frame(vec![]);
     u.frame(vec![]);
     let (bar, canvas) = (crate::toolbar::bar_width(&u.app), u.app.canvas.rect);
-    assert!(bar > canvas.width(), "the toolbar ({bar}) overflows the canvas {canvas:?}");
+    assert!(bar > crate::toolbar::bar_canvas(&u.app, canvas).width(), "the toolbar ({bar}) overflows the canvas {canvas:?}");
     let before = bounds(&mut u, Role::Button, "Move").center();
     let source = egui::MouseWheelSource::Trackpad;
     let scroll = Event::MouseWheel { unit: egui::MouseWheelUnit::Point, source, delta, phase: egui::TouchPhase::Move, modifiers: Default::default() };
@@ -251,9 +252,13 @@ fn a_tab_dragged_off_the_strip_is_held_by_its_new_windows_tab() {
             };
             let window = Window { inner, outer };
             frame_in(&mut u, window, vec![]);
-            // The first file tab: where the new window's one tab will be, as that window has this
-            // one's width, window buttons and Home.
-            let first = bounds(&mut u, Role::Tab, "A");
+            // A window with one centered tab has a different origin from a three-tab strip.
+            let mut single = Session::new();
+            single.execute("file.rename", &json!({"name":"B"})).unwrap();
+            let mut detached = ui_from(single, mirrored);
+            detached.app.ui.title_bar = title_bar;
+            frame_in(&mut detached, window, vec![]);
+            let first = bounds(&mut detached, Role::Tab, "B");
             if title_bar == crate::TitleBar::Custom && mirrored {
                 // The window buttons stay at the right, at the strip's start: Home and the first
                 // tab come after them (three buttons, over 100 points).

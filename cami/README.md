@@ -28,7 +28,7 @@ sh cami/mcp-test.sh
 ./cami/prepare-release.sh
 ```
 
-`cami/VERSION` y `CFBundleVersion` identifican cada versión. El empaquetador genera un DMG y
+`cami/VERSION` y `CFBundleVersion` identifican cada versión. El empaquetador genera un DMG, un ZIP, su firma y
 `SHA256SUMS.txt` en `target/cami/releases/<versión>/`, verifica su integridad y no reemplaza
 la app instalada. La distribución actual usa firma local, sin Developer ID ni notarización
 de Apple, por lo que macOS puede impedir abrirla.
@@ -58,14 +58,47 @@ Los enlaces antiguos de nodos se aceptan como entrada para conservar compatibili
 
 ## Actualizaciones
 
-Cami consulta las versiones estables de este repositorio al abrirse y desde
-**Help → Check for Updates**. Solo ofrece un DMG posterior que lleve el prefijo `cami-`.
-El aviso abre la descarga; la persona guarda y cierra la app antes de sustituirla. Las
-actualizaciones no copian tokens ni conceden permisos nuevos.
+Los Mac con Cami 0.29.1 o anterior necesitan instalar una vez el DMG con el
+actualizador en una carpeta de Aplicaciones con permiso de escritura. Mantén el nombre
+`Cami.app`. Las versiones de desarrollo administradas no participan en este canal.
 
-Publica cada versión probada con su etiqueta y las notas de `cami/releases/`, adjuntando el
-DMG y su archivo de comprobación. Los borradores y las versiones preliminares no se ofrecen
-como actualizaciones estables.
+Cami consulta las 30 publicaciones recientes de GitHub al iniciar, cada seis horas
+mientras está abierta y desde **Help → Check for Updates**. Elige la versión compatible
+más alta que supere a la instalada. De forma predeterminada recibe solo versiones
+estables. Cada usuario puede activar **Include pre-releases** o desactivar **Install
+verified updates when I quit Cami**. Una compilación preliminar usa una etiqueta
+numérica nueva `vX.Y.Z` y la marca de preliminar de GitHub. Volver al canal estable
+espera a que aparezca una versión estable superior. Una publicación antigua que solo
+ofrece DMG requiere descarga manual. Los borradores y los cambios de rama se ignoran.
+
+### Publicar desde el Mac de distribución
+
+El proyecto incluye la clave pública `cami/updates/UpdateKey.pub`. La clave privada
+correspondiente se conserva fuera de Git en `~/Library/Application Support/CamiSigning/release.key`.
+Guarda una copia cifrada fuera del equipo. Para cambiar de Mac restaura esa misma clave
+o indica su ruta con `CAMI_SIGNING_KEY`. Regenerarla rompería las actualizaciones ya instaladas.
+
+1. Incrementa la versión en el workspace, Cargo.lock, cami/VERSION y el plist. Incrementa
+   también CFBundleVersion. Añade las notas en `cami/releases/X.Y.Z.md`.
+2. Guarda los cambios en Git, sube el commit y su etiqueta `vX.Y.Z` a Marcceron/Cami.
+3. Ejecuta `sh cami/updates/test.sh`, `./cami/prepare-release.sh` y
+   `./cami/publish-release.sh --check`. La comprobación instala el ZIP firmado
+   en una aplicación desechable sin cambiar la instalada.
+4. Para publicar, usa **solo uno** de los comandos siguientes con GitHub CLI autenticado.
+   `./cami/publish-release.sh --stable` envía la actualización al canal general.
+   `./cami/publish-release.sh --preview` la ofrece a quienes aceptan preliminares.
+   El comando sin argumentos solo verifica. La publicación exige una compilación de un
+   commit limpio, la etiqueta correspondiente y los cuatro archivos de distribución.
+   El empaquetado se hace localmente y no consume almacenamiento de GitHub Actions.
+
+La firma de actualización de Cami es independiente de la notarización de Apple.
+
+El Mac verifica el ZIP al descargarlo y al salir normalmente de Cami. El actualizador
+comprueba la versión, el identificador, la arquitectura, la clave pública y la firma del
+paquete antes de intercambiar ambas aplicaciones en el mismo volumen. Si Cami vuelve a
+abrirse antes de la instalación, el paquete queda disponible para el siguiente intento.
+Se requiere acceso de escritura a la carpeta que contiene Cami.app. Los documentos y
+los permisos de los agentes se conservan.
 
 ## Carpetas locales y guardado
 

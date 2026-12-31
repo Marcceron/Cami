@@ -810,7 +810,7 @@ fn number_field_impl(
             let te = egui::TextEdit::singleline(&mut text)
                 .id(id.with("te"))
                 .frame(egui::Frame::NONE)
-                .font(regular(11.0))
+                .font(regular(12.0))
                 .desired_width(edit_rect.width() - 6.0)
                 .align(egui::Align2::LEFT_CENTER);
             // TextEdit already reserves the theme's 24 pt interaction height. Insetting its
@@ -889,7 +889,7 @@ fn number_field_impl(
             };
             let col = if value.is_some() { t.text } else { t.text_secondary };
             // A value too long for its room ends in "…", so a cut number never reads as another.
-            crate::bidi::paint_name(ui.painter(), pos2(edit_rect.min.x, rect.center().y), &s, regular(11.0), col, edit_rect.width());
+            crate::bidi::paint_name(ui.painter(), pos2(edit_rect.min.x, rect.center().y), &s, regular(12.0), col, edit_rect.width());
         }
     }
     // The variable button shows while the pointer is over a bindable field.
@@ -1539,26 +1539,74 @@ pub fn section_header(ui: &mut Ui, title: &str, buttons: &[(Icon, &str)], dim: b
 
 /// [`section_header`], with the header's own response for a right-click menu.
 pub fn section_header_resp(ui: &mut Ui, title: &str, buttons: &[(Icon, &str)], dim: bool) -> (Option<usize>, egui::Response) {
+    section_inner(ui, title, buttons, dim, None)
+}
+
+pub(crate) fn inspector_header(
+    app: &mut crate::FigApp,
+    ui: &mut Ui,
+    key: &str,
+    title: &str,
+    buttons: &[(Icon, &str)],
+    dim: bool,
+) -> (Option<usize>, egui::Response, bool) {
+    let previous = app.session.prefs.folded_inspector.contains(key);
+    let mut folded = previous;
+    let (action, response) = section_inner(ui, title, buttons, dim, Some((key, &mut folded)));
+    if action.is_some() {
+        folded = false;
+    }
+    if previous != folded {
+        if folded {
+            app.session.prefs.folded_inspector.insert(key.to_owned());
+        } else {
+            app.session.prefs.folded_inspector.remove(key);
+        }
+        app.save_prefs();
+    }
+    (action, response, folded)
+}
+
+fn section_inner(ui: &mut Ui, title: &str, buttons: &[(Icon, &str)], dim: bool, fold: Option<(&str, &mut bool)>) -> (Option<usize>, egui::Response) {
     let t = Tokens::get(ui.ctx());
     let rtl = rtl(ui);
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
+    let collapsible = fold.is_some();
+    let mut folded_marker = false;
+    if let Some((key, state)) = fold {
+        let id = egui::Id::unique(("fold", key));
+        let folded = *state;
+        let r = Rect::from_center_size(pos2(flip_x(rtl, rect, rect.left() + 12.), rect.center().y), vec2(24., 28.));
+        let toggle = ui.interact(r, ui.scope_id().with(id), Sense::click()).tip(if folded { tr("Expand") } else { tr("Collapse") });
+        crate::a11y::toggle(&toggle, title, !folded);
+        folded_marker = folded || toggle.hovered() || toggle.has_focus();
+        if folded || toggle.hovered() || toggle.has_focus() {
+            icons::paint(ui.painter(), r.shrink2(vec2(6., 8.)), disclosure_icon(!folded, rtl), t.icon_secondary);
+        }
+        if toggle.clicked() || (!dim && resp.clicked()) {
+            *state = !folded;
+        }
+    }
     // Only an empty section's header acts as its `+` button; elsewhere it is a right-click target
     // alone, so it keeps the normal cursor.
     if resp.hovered() && !dim {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
     }
     ui.painter().text(
-        pos2(flip_x(rtl, rect, rect.min.x + PAD), rect.center().y),
+        pos2(flip_x(rtl, rect, rect.min.x + if folded_marker { 24. } else { PAD }), rect.center().y),
         if rtl { Align2::RIGHT_CENTER } else { Align2::LEFT_CENTER },
         title,
-        semibold(11.0),
-        if dim { t.text_secondary } else { t.text },
+        semibold(11.5),
+        t.text,
     );
     let mut out = None;
     let mut x = rect.max.x - PAD_RIGHT;
     for (i, (icon, tip)) in buttons.iter().enumerate().rev() {
         let r = flip_rect(rtl, rect, Rect::from_min_size(pos2(x - 24.0, rect.center().y - 12.0), vec2(24.0, 24.0)));
+        if collapsible {
+            ui.painter().rect_filled(r, 10, t.field);
+        }
         let resp = ui.interact(r, ui.scope_id().with(("hdr", title, i)), Sense::click()).tip(*tip);
         if resp.hovered() {
             ui.painter().rect_filled(r, CornerRadius::same(5), t.hover);
@@ -1672,11 +1720,15 @@ pub fn drag_ghost(ctx: &egui::Context, at: egui::Pos2, galley: std::sync::Arc<eg
     painter.galley(r.min + vec2(8.0, 4.0), galley, t.text);
 }
 
+pub fn sidebar_dividers(ui: &mut Ui) {
+    let color = Tokens::get(ui.ctx()).sidebar_divider();
+    ui.visuals_mut().widgets.noninteractive.bg_stroke.color = color;
+}
+
 pub fn separator(ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
     let w = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
-    ui.painter().line_segment([rect.left_center(), rect.right_center()], Stroke::new(1.0, t.border));
+    ui.painter().line_segment([rect.left_center(), rect.right_center()], ui.visuals().widgets.noninteractive.bg_stroke);
 }
 
 /// Paint a checkerboard (transparency) in `rect`.

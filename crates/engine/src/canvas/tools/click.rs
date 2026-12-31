@@ -113,10 +113,19 @@ impl Session {
         // double-click isn't one.
         if matches!(
             self.tool.gesture,
-            Gesture::Move { .. } | Gesture::Resize { .. } | Gesture::Draw { .. } | Gesture::Marquee { .. } | Gesture::Reshape { .. }
+            Gesture::Move { .. }
+                | Gesture::Resize { .. }
+                | Gesture::Draw { .. }
+                | Gesture::Marquee { .. }
+                | Gesture::Reshape { .. }
+                | Gesture::Rotate { .. }
+                | Gesture::Shape { .. }
+                | Gesture::Arc { .. }
         ) {
             self.tool.gesture = Gesture::None;
             self.tool.overlay.marquee = None;
+            self.tool.overlay.shape = None;
+            self.tool.overlay.arc = None;
             self.cancel_interaction()?;
         }
         // A fixed-width text layer's side edge: Auto width. An edge of an auto layout object's

@@ -105,6 +105,10 @@ impl Harness {
         last
     }
 
+    pub(crate) fn share_button(&self) -> Pos2 {
+        let panel = self.app.ui.right_panel_rect.expect("Inspector visible");
+        egui::pos2(panel.right() - 30., if self.app.ui.studio_chrome { panel.top() / 2. } else { panel.top() + 24. })
+    }
     pub(crate) fn click(&mut self, p: Pos2) {
         for pressed in [true, false] {
             self.frame(vec![
@@ -344,8 +348,8 @@ fn clicking_an_avatar_follows_and_escape_stops() {
 #[test]
 fn share_popover_and_join_dialog() {
     let (mut h, _) = Harness::new();
-    let shapes = h.frames(3);
-    let share = text_center(&shapes, "Share");
+    h.frames(3);
+    let share = h.share_button();
     h.click(share);
     let shapes = h.frames(2);
     for t in ["Share this file", "Online", "Local network", "Start sharing", "Join with a code", "Export…"] {

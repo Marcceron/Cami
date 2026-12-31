@@ -70,6 +70,11 @@ pub struct Prefs {
     /// The navigation bar at the window's edge (Main menu, File, Assets, Variables) hides: the
     /// canvas takes its width, and it shows over the layers panel while the pointer is at that edge.
     pub nav_bar_auto_hide: bool,
+    /// Stable keys, shared between windows regardless of the interface language.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub hidden_tools: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub folded_inspector: std::collections::BTreeSet<String>,
     /// How large the whole interface is drawn, relative to the system's display scale: 1.0 is the
     /// system's own size, 1.25 a quarter larger (kept between [`UI_SCALE_MIN`] and
     /// [`UI_SCALE_MAX`]). The canvas zoom is separate.
@@ -262,6 +267,8 @@ impl Default for Prefs {
             was_default_name: false,
             reduce_motion: false,
             nav_bar_auto_hide: false,
+            hidden_tools: Default::default(),
+            folded_inspector: Default::default(),
             ui_scale: 1.0,
             auto_save: false,
             start_on_home: false,

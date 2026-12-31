@@ -142,7 +142,8 @@ fn dev_mode_layers_panel_selects_and_expands_but_edits_nothing() {
     assert!(u.app.ui.toast.as_ref().is_some_and(|(m, _)| m.contains("Shift+D")));
     rest(&mut u);
     // The eye and padlock spots don't hide or lock (the row is selected instead).
-    let (eye, padlock) = (272.0, 250.0);
+    let edge = u.app.canvas.rect.left();
+    let (eye, padlock) = (edge - 24., edge - 46.);
     for x in [eye, padlock] {
         u.frame(vec![Event::PointerMoved(Pos2::new(x, rb.y))]);
         click(&mut u, Pos2::new(x, rb.y));
@@ -200,6 +201,8 @@ fn dev_mode_pages_list_opens_pages_but_edits_none() {
     let specs = id(&s.execute("page.add", &json!({"name": "Specs"})).unwrap());
     s.execute("page.select", &json!({"id": home})).unwrap();
     let mut u = crate::layers_drag_tests::Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     u.app.ui.right_tab = crate::RightTab::Inspect;
     let shapes = |u: &mut crate::layers_drag_tests::Ui| crate::live_tests::flat(&u.frame_output(vec![]).shapes);
     let s = shapes(&mut u);

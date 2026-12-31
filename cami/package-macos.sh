@@ -105,6 +105,11 @@ app="$build/$app_name"
 cami_version=$(cat "$repo/cami/VERSION")
 /usr/bin/plutil -replace CFBundleShortVersionString -string "$cami_version" "$app/Contents/Info.plist"
 if [ "$distribution" -eq 1 ]; then
+    if [ -f "$repo/cami/updates/UpdateKey.pub" ]; then
+        /usr/bin/install -m 644 "$repo/cami/updates/UpdateKey.pub" "$app/Contents/Resources/UpdateKey.pub"
+        /usr/bin/swiftc -O "$repo/cami/updates/main.swift" -o "$app/Contents/MacOS/cami-update"
+        /usr/bin/codesign --force --sign - --timestamp=none "$app/Contents/MacOS/cami-update"
+    fi
     /usr/bin/plutil -remove LSEnvironment "$app/Contents/Info.plist"
     /usr/bin/install -m 644 "$repo/LICENSE-MIT" "$app/Contents/Resources/LICENSE-MIT"
     /usr/bin/install -m 644 "$repo/LICENSE-APACHE" "$app/Contents/Resources/LICENSE-APACHE"

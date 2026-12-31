@@ -21,7 +21,10 @@ pub mod a11y;
 pub mod agents;
 pub mod appearance;
 pub mod bidi;
+#[cfg(not(target_arch = "wasm32"))]
+mod cami_loading;
 pub mod canvas;
+mod glass;
 pub mod channel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod chat;
@@ -43,8 +46,6 @@ pub mod motion;
 pub mod notices;
 mod packed;
 pub mod pending_open;
-#[cfg(not(target_arch = "wasm32"))]
-mod cami_loading;
 pub mod popover;
 pub mod present;
 pub mod restore;
@@ -628,6 +629,14 @@ impl UiState {
 
 /// UI-only state (serialisable for `ui.inspect`).
 pub struct UiState {
+    pub(crate) tab_hits: Vec<(bool, u64, egui::Rect)>,
+    pub(crate) pinned_docs: std::collections::BTreeSet<u64>,
+    pub(crate) floating_tabs: bool,
+    pub(crate) studio_started: bool,
+    pub(crate) studio_chrome: bool,
+    pub(crate) floating_inspector: bool,
+    pub(crate) peek: Option<MobilePanel>,
+
     /// The widths asked for the side panels (a drag of their edge; [`fit_panels`] gives what a
     /// small window draws).
     pub left_width: f32,
@@ -650,6 +659,7 @@ pub struct UiState {
     /// The right panel's width before Motion mode widened it to the inspector.
     pub motion_right_width: Option<f32>,
     pub left_tab: LeftTab,
+    pub(crate) icon_color: figcraft_color::Color,
     pub pages_open: bool,
     /// Pages panel search: open, and the case-insensitive name filter.
     pub page_search: bool,
@@ -665,6 +675,7 @@ pub struct UiState {
     /// The frame or section whose name label on the canvas is being renamed (a double-click on it).
     pub rename_label: Option<layers::Rename>,
     pub main_menu: bool,
+    pub(crate) toolbar_menu_anchor: Option<egui::Rect>,
     pub palette: Option<String>,
     /// The Actions palette's tab.
     pub palette_tab: menus::PaletteTab,
@@ -672,6 +683,7 @@ pub struct UiState {
     pub palette_hi: usize,
     /// The palette ignores one outside click after opening (the click that opened it).
     pub palette_armed: bool,
+    pub(crate) palette_submit: bool,
     /// The context menu has been drawn at least once (its opening frame's press is spared).
     pub context_menu_shown: bool,
     /// This frame's Actions toolbar button rect: presses on it toggle, never dismiss.
@@ -923,6 +935,13 @@ impl Default for UiState {
     /// widths and the pages height from preferences.
     fn default() -> Self {
         Self {
+            tab_hits: Vec::new(),
+            pinned_docs: Default::default(),
+            floating_tabs: false,
+            studio_started: false,
+            studio_chrome: false,
+            floating_inspector: false,
+            peek: None,
             left_width: PANEL_DEFAULT,
             right_width: PANEL_DEFAULT,
             right_panel_rect: None,
@@ -934,6 +953,7 @@ impl Default for UiState {
             motion: motion::MotionUi::default(),
             motion_right_width: None,
             left_tab: LeftTab::File,
+            icon_color: figcraft_color::Color::BLACK,
             pages_open: true,
             page_search: false,
             page_filter: String::new(),
@@ -944,10 +964,12 @@ impl Default for UiState {
             rename_page: None,
             rename_label: None,
             main_menu: false,
+            toolbar_menu_anchor: None,
             palette: None,
             palette_tab: menus::PaletteTab::All,
             palette_hi: 0,
             palette_armed: false,
+            palette_submit: false,
             context_menu_shown: false,
             actions_rect: None,
             variables: None,

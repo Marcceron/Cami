@@ -1116,3 +1116,48 @@ fn smart_animation_repaints_the_moving_area_instead_of_the_whole_screen() {
     );
     assert!((played.landed.0 - 1.0).abs() < 0.03);
 }
+
+#[test]
+fn horizontal_wheel_in_a_carousel_keeps_the_page_in_place() {
+    let mut s = figcraft_engine::Session::new();
+    let page = id(&s.execute("frame.create", &json!({"x":0,"y":0,"width":600,"height":400,"props":{"clip":true,"overflow":"vertical"}})).unwrap());
+    let row = id(&s
+        .execute("frame.create", &json!({"parent":page,"x":60,"y":140,"width":480,"height":100,"props":{"clip":true,"overflow":"horizontal"}}))
+        .unwrap());
+    for i in 0..10 {
+        s.execute("shape.rectangle", &json!({"parent":row,"x":i*120,"y":0,"width":104,"height":100,"props":{"fill":"#009977"}})).unwrap();
+    }
+    s.execute("shape.rectangle", &json!({"parent":page,"x":0,"y":900,"width":100,"height":20})).unwrap();
+    let mut ui = Ui::new(s);
+    ui.run("proto.present", json!({"start":page}));
+    let center = ui.app.ui.present.as_ref().unwrap().shown.unwrap().2.center();
+    let wheel = |delta| {
+        vec![
+            egui::Event::PointerMoved(center),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                source: egui::MouseWheelSource::Unknown,
+                delta,
+                phase: egui::TouchPhase::Move,
+                modifiers: Default::default(),
+            },
+        ]
+    };
+    let mut previous = 0.;
+    let mut patched = false;
+    for _ in 0..10 {
+        ui.frame(wheel(vec2(-15., -2.)));
+        let p = ui.app.ui.present.as_ref().unwrap();
+        let x = p.offset(Scroller::Frame(row)).0;
+        assert!(x > previous, "{x} after {previous}");
+        previous = x;
+        assert_eq!(p.offset(Scroller::Frame(page)), (0., 0.));
+        let [w, h] = p.anim_tex.as_ref().expect("carousel texture").size();
+        patched |= p.motion_patch_pixels > 0 && p.motion_patch_pixels < w * h / 2;
+    }
+    assert!(patched, "the carousel should upload partial changes");
+    ui.frame(wheel(vec2(-2., -30.)));
+    let p = ui.app.ui.present.as_ref().unwrap();
+    assert!(p.offset(Scroller::Frame(page)).1 > 0.);
+    assert_eq!(p.offset(Scroller::Frame(row)).0, previous);
+}

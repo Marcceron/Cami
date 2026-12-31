@@ -69,16 +69,20 @@ fn selected_hierarchies_have_continuous_rounded_backgrounds() {
     let selected_rows = [frame, group, other].map(|id| u.row_at(id));
     let out = u.frame_output(vec![Event::PointerGone]);
     let t = crate::theme::Tokens::get(&u.ctx);
-    for pos in selected_rows {
+    for (index, pos) in selected_rows.into_iter().enumerate() {
         let rect_at = |fill| {
             out.shapes.iter().enumerate().find_map(|(i, s)| match &s.shape {
                 egui::Shape::Rect(r) if r.fill == fill && r.rect.contains(pos) => Some(i),
                 _ => None,
             })
         };
-        let background = rect_at(t.selected_row_child).expect("the selected row belongs to the hierarchy background");
-        let highlight = rect_at(t.selected_row).expect("each selected frame or group has its own highlight");
-        assert!(highlight > background, "the selected highlight is painted above the hierarchy background");
+        let background = rect_at(t.selected_row_child);
+        let highlight = rect_at(if t.dark { egui::Color32::from_rgb(0, 66, 53) } else { t.selected_row }).expect("selected header");
+        if index == 1 {
+            assert!(highlight > background.expect("nested group remains inside the parent card"));
+        } else {
+            assert!(background.is_none(), "the main header is distinct from the child card");
+        }
     }
     let backgrounds: Vec<_> = out
         .shapes
@@ -89,18 +93,18 @@ fn selected_hierarchies_have_continuous_rounded_backgrounds() {
         })
         .collect();
     // Other frame + child, then selected frame + sibling + selected group + child.
-    assert_eq!(backgrounds.len(), 6);
-    for band in [&backgrounds[..2], &backgrounds[2..]] {
-        assert_eq!(band.first().unwrap().corner_radius.nw, 5);
-        assert_eq!(band.last().unwrap().corner_radius.sw, 5);
+    assert_eq!(backgrounds.len(), 4);
+    for band in [&backgrounds[..1], &backgrounds[1..]] {
+        assert_eq!(band.first().unwrap().corner_radius.nw, 10);
+        assert_eq!(band.last().unwrap().corner_radius.sw, 10);
         for pair in band.windows(2) {
             assert_eq!(pair[0].rect.bottom(), pair[1].rect.top(), "the highlight fills the inter-row spacing");
             assert_eq!(pair[0].corner_radius.sw, 0, "no rounded seams inside the hierarchy");
             assert_eq!(pair[1].corner_radius.nw, 0, "a selected nested group stays in the same block");
         }
     }
-    assert!(backgrounds[1].rect.bottom() < backgrounds[2].rect.top(), "separate selected hierarchies stay separate");
-    // A collapsed frame and a filtered leaf each have all four corners rounded.
+    assert!(backgrounds[0].rect.bottom() < backgrounds[1].rect.top(), "separate selected hierarchies stay separate");
+    // A collapsed header has no child card. A filtered leaf has rounded corners.
     u.app.ui.expanded.clear();
     let out = u.frame_output(vec![]);
     let collapsed: Vec<_> = out
@@ -111,12 +115,11 @@ fn selected_hierarchies_have_continuous_rounded_backgrounds() {
             _ => None,
         })
         .collect();
-    assert_eq!(collapsed.len(), 2);
-    assert!(collapsed.iter().all(|r| r.corner_radius == egui::CornerRadius::same(5)));
+    assert!(collapsed.is_empty());
     u.app.ui.layer_filter = "child".into();
     let out = u.frame_output(vec![]);
     assert!(out.shapes.iter().any(|s| matches!(&s.shape,
-        egui::Shape::Rect(r) if r.fill == t.selected_row_child && r.corner_radius.sw == 5
+        egui::Shape::Rect(r) if r.fill == t.selected_row_child && r.corner_radius.sw == 10
     )));
 }
 
@@ -160,7 +163,7 @@ fn selected_hierarchy_keeps_square_seams_when_scrolled() {
     }
     let end = corners(&u.frame_output(vec![]));
     assert_eq!(end.first().unwrap().nw, 0, "the hierarchy starts above the viewport");
-    assert_eq!(end.last().unwrap().sw, 5, "the hierarchy's real end stays rounded");
+    assert_eq!(end.last().unwrap().sw, 10, "the hierarchy's real end stays rounded");
 }
 
 #[test]
@@ -197,7 +200,7 @@ fn expanding_collapsing_and_revealing() {
     // Alt-click on a disclosure arrow opens everything inside (silent, pinned); again closes it.
     let row = u.row_at(f);
     // The arrow sits at the row's left, after the panel's inset.
-    let arrow = Pos2::new(74.0, row.y);
+    let arrow = Pos2::new(18.0, row.y);
     click(&mut u, arrow, ALT);
     assert!(u.app.ui.expanded.contains(&f) && u.app.ui.expanded.contains(&g), "silent: Alt-click on an arrow expands every layer inside (pinned)");
     click(&mut u, arrow, ALT);
@@ -224,8 +227,8 @@ fn expanding_collapsing_and_revealing() {
 #[test]
 fn sweeping_across_eyes_and_padlocks_sets_several_layers() {
     let (mut u, [a, b, c, d]) = four();
-    // The eye and padlock are at the row's right end (the left panel spans 56…296).
-    let (eye, padlock) = (272.0, 250.0);
+    // The eye and padlock are at the row's right end (the left panel spans 0…240).
+    let (eye, padlock) = (216.0, 194.0);
     let (rd, rb) = (u.row_at(d), u.row_at(b));
     let steps = u.app.session.undo_depth().0;
     let from = Pos2::new(eye, rd.y);
@@ -271,7 +274,7 @@ fn the_padlock_of_a_layer_in_a_locked_frame_is_inert() {
     let steps = u.app.session.undo_depth();
     let r = u.row_at(child);
     // The padlock column (see the sweep test above).
-    click(&mut u, Pos2::new(250.0, r.y), Modifiers::NONE);
+    click(&mut u, Pos2::new(194.0, r.y), Modifiers::NONE);
     assert!(!u.app.session.doc().unwrap().node(child).unwrap().locked, "the child's padlock doesn't lock it");
     assert_eq!(u.app.session.undo_depth(), steps, "and adds no undo step");
 }
@@ -291,7 +294,7 @@ fn a_padlock_sweep_skips_the_children_of_a_locked_frame() {
     u.frame(vec![]);
     u.app.run("select.none", json!({}));
     u.frame(vec![]);
-    let padlock = 250.0;
+    let padlock = 194.0;
     let (rs, rc) = (u.row_at(sibling), u.row_at(c1));
     let from = Pos2::new(padlock, rs.y);
     u.frame(vec![Event::PointerMoved(from)]);
@@ -364,9 +367,11 @@ fn pages_search_button_opens_the_filter_and_escape_clears_it() {
     let s = Session::new();
     let _ = s.page().unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
 
     // The search icon in the Pages header opens the page-name field, not Find and Replace.
-    click(&mut u, Pos2::new(246.0, 124.0), Modifiers::NONE);
+    click(&mut u, Pos2::new(190.0, 78.0), Modifiers::NONE);
     assert!(u.app.ui.page_search, "the Pages search is open");
     assert!(u.app.ui.find.is_none(), "page search does not open Find and Replace");
     u.frame(vec![Event::Text("COMPON".into())]);
@@ -382,6 +387,8 @@ fn pages_search_leaves_escape_to_the_canvas_when_the_field_is_unfocused() {
     let r = rect(&mut s, "r", 0.0, None);
     s.execute("select.set", &json!({"ids": [r]})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     u.app.ui.page_search = true;
     u.app.ui.page_filter = "COMPON".into();
     u.frame(vec![]);
@@ -399,7 +406,9 @@ fn escape_in_the_pages_search_does_not_reach_the_canvas() {
     let r = rect(&mut s, "r", 0.0, None);
     s.execute("select.set", &json!({"ids": [r]})).unwrap();
     let mut u = Ui::new(s);
-    click(&mut u, Pos2::new(246.0, 124.0), Modifiers::NONE);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
+    click(&mut u, Pos2::new(190.0, 78.0), Modifiers::NONE);
     assert!(u.app.ui.page_search);
     u.frame(vec![Event::Text("x".into())]);
     u.frame(vec![Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
@@ -415,6 +424,8 @@ fn pages_search_filters_page_names_case_insensitively() {
     let library = id(s.execute("page.add", &json!({"name": "Library"})).unwrap());
     s.execute("page.select", &json!({"id": library})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     u.app.ui.page_search = true;
     u.app.ui.page_filter = "COMPON".into();
     let shapes = u.frame_output(vec![]).shapes;
@@ -442,6 +453,8 @@ fn pages_drag_to_reorder_and_dividers_open_nothing() {
     let p3 = id(s.execute("page.add", &json!({})).unwrap());
     s.execute("page.select", &json!({"id": p1})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let (r1, r3) = (page_row(&mut u, p1, p2), page_row(&mut u, p3, p2));
     u.drag_to(r3, r1 - egui::vec2(0.0, 10.0));
     u.button(r1 - egui::vec2(0.0, 10.0), false);
@@ -486,6 +499,8 @@ fn a_long_pages_list_scrolls_and_leaves_room_for_the_layers() {
     s.execute("page.select", &json!({"id": first})).unwrap();
     s.execute("select.none", &json!({})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     // The layers list stays on screen under 60 pages.
     let layer = u.row_at(rect);
     // The wheel over the pages list scrolls it to its last page.
@@ -521,6 +536,8 @@ fn a_page_dropped_below_the_pages_list_stays_where_it_was() {
     s.execute("page.select", &json!({"id": first})).unwrap();
     s.execute("select.none", &json!({})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let (row, layer) = (page_row(&mut u, second, first), u.row_at(rect));
     // Released over the layers, where pages scrolled out of view would be: no page row is there.
     u.drag_to(row, layer);
@@ -552,6 +569,8 @@ fn double_clicking_a_page_renames_it_with_the_focus_in_the_screen_reader_tree() 
     let p1 = s.page().unwrap();
     let p2 = id(s.execute("page.add", &json!({})).unwrap());
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let (r1, r2) = (page_row(&mut u, p1, p2), page_row(&mut u, p2, p1));
     u.ctx.enable_accesskit();
     // Another page: the first click opens it, the second renames it.
@@ -605,6 +624,8 @@ fn a_finished_page_rename_leaves_a_row_that_a_click_opens() {
         let p1 = s.page().unwrap();
         let p2 = id(s.execute("page.add", &json!({})).unwrap());
         let mut u = Ui::new(s);
+        u.app.ui.pages_open = true;
+        u.frame(vec![]);
         let r2 = page_row(&mut u, p2, p1);
         u.ctx.enable_accesskit();
         double_click_checking_focus(&mut u, r2);
@@ -624,6 +645,8 @@ fn the_page_menus_rename_starts_with_the_keyboard_in_the_name() {
     let p1 = s.page().unwrap();
     let p2 = id(s.execute("page.add", &json!({})).unwrap());
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let r2 = page_row(&mut u, p2, p1);
     u.frame(vec![
         Event::PointerMoved(r2),
@@ -668,6 +691,8 @@ fn the_page_menu_sets_the_opening_page_and_not_on_dividers() {
     s.execute("page.move", &json!({"id": div, "index": 1})).unwrap();
     s.execute("page.select", &json!({"id": p1})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let (r1, r2) = (page_row(&mut u, p1, p2), page_row(&mut u, p2, p1));
     let mid = Pos2::new(r1.x, (r1.y + r2.y) / 2.0);
     u.app.session.execute("page.select", &json!({"id": p1})).unwrap();
@@ -712,6 +737,8 @@ fn the_page_menu_copies_link_to_page_and_not_on_dividers() {
     s.execute("page.move", &json!({"id": div, "index": 1})).unwrap();
     s.execute("page.select", &json!({"id": p1})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let copied = Arc::new(Mutex::new(Vec::new()));
     struct Clip(Arc<Mutex<Vec<String>>>);
     impl Services for Clip {
@@ -774,6 +801,8 @@ fn the_line_between_pages_and_layers_drags_to_size_the_pages_list() {
     s.execute("page.select", &json!({"id": first})).unwrap();
     s.execute("select.none", &json!({})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let before = u.row_at(rect).y;
     let edge = pages_edge_at(&mut u, before);
     // A drag down by 150 px makes the pages list taller and moves the layers down with it.
@@ -823,6 +852,8 @@ fn dragging_up_the_line_under_a_short_pages_list_shrinks_it_at_once() {
     s.execute("page.select", &json!({"id": first})).unwrap();
     s.execute("select.none", &json!({})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let before = u.row_at(rect).y;
     let edge = pages_edge_at(&mut u, before);
     let at = |dy: f32| Pos2::new(150.0, edge + dy);
@@ -867,6 +898,8 @@ fn selecting_a_distant_page_scrolls_it_into_view() {
     s.execute("page.select", &json!({"id": first})).unwrap();
     s.execute("select.none", &json!({})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let layer = u.row_at(rect);
     u.frame(vec![]);
     // Select the last page.
@@ -892,6 +925,8 @@ fn filtered_out_active_page_is_seen_only_after_rendering() {
     s.execute("page.select", &json!({"id": p1})).unwrap();
     let uid = s.ds().unwrap().uid;
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     assert_eq!(u.app.ui.pages_seen_page, Some((uid, p1)));
 
     // Filter to only "Alpha", then select "Beta" (p2).
@@ -941,6 +976,8 @@ fn search_fields_keep_their_text_in_the_middle() {
     let mut s = Session::new();
     s.execute("frame.create", &json!({"x": 0, "y": 0, "width": 100, "height": 100})).unwrap();
     let mut u = Ui::new(s);
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     (u.app.ui.page_search, u.app.ui.layer_search) = (true, true);
     for hint in ["Search pages", "Find layers"] {
         let off = off_centre(&mut u, hint);

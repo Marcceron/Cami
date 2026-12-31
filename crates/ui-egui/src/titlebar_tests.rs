@@ -74,7 +74,7 @@ fn window_button(k: usize) -> Pos2 {
 }
 
 /// Empty title bar space, right of the tabs.
-const EMPTY: Pos2 = pos2(800.0, 20.0);
+const EMPTY: Pos2 = pos2(920.0, 20.0);
 
 #[test]
 fn window_buttons_minimise_maximise_and_close() {
@@ -149,11 +149,14 @@ fn tabs_and_new_tab_keep_their_clicks() {
     let mut u = Ui::new(TitleBar::Custom);
     u.app.ui.home = true;
     // The open file's tab switches to it.
-    assert!(u.click(pos2(100.0, 20.0)).is_empty());
+    u.frame(vec![]);
+    let at = u.app.ui.tab_hits[0].2.center();
+    assert!(u.click(at).is_empty());
     assert!(!u.app.ui.home);
     // The `+` right of it opens a new file (found by clicking along the bar past the tab).
     let mut opened = false;
-    for x in (180..320).step_by(4) {
+    let edge = u.app.ui.tab_hits[0].2.right() as i32;
+    for x in (edge + 8..edge + 40).step_by(4) {
         u.time += 1.0;
         assert!(u.click(pos2(x as f32, 20.0)).is_empty(), "{x}");
         if u.app.session.docs.len() > 1 {
@@ -188,7 +191,8 @@ fn close_button_on_inactive_tab_closes_it_without_switching() {
     u.app.session.execute("file.new", &json!({})).unwrap();
     let active_uid = u.app.session.docs[u.app.session.active].uid;
     let inactive_uid = u.app.session.docs[1].uid;
-    let close_button = pos2(270.0, 20.0);
+    u.frame(vec![]);
+    let close_button = pos2(u.app.ui.tab_hits[1].2.right() - 16., 20.);
     u.frame(vec![Event::PointerMoved(close_button)]);
     u.click(close_button);
     assert!(
@@ -211,7 +215,8 @@ fn closing_a_tab_before_the_active_one_keeps_the_active_file() {
     u.app.session.execute("doc.switch", &json!({"index": 2})).unwrap();
     let active_uid = u.app.session.docs[u.app.session.active].uid;
     let closed_uid = u.app.session.docs[0].uid;
-    let close_button = pos2(156.0, 20.0);
+    u.frame(vec![]);
+    let close_button = pos2(u.app.ui.tab_hits[0].2.right() - 16., 20.);
     u.frame(vec![Event::PointerMoved(close_button)]);
     u.click(close_button);
     assert!(!u.app.session.docs.iter().any(|doc| doc.uid == closed_uid));
@@ -227,7 +232,9 @@ fn dragging_a_tab_along_the_bar_reorders_it_without_detaching() {
     let moved_uid = u.app.session.docs[0].uid;
     let active_uid = u.app.session.docs[u.app.session.active].uid;
     u.frame(vec![]);
-    let commands = u.drag(pos2(100.0, 20.0), vec2(310.0, 0.0));
+    let start = u.app.ui.tab_hits[0].2.center();
+    let end = u.app.ui.tab_hits[2].2.right_center();
+    let commands = u.drag(start, end - start);
     assert!(!commands.contains(&ViewportCommand::StartDrag), "{commands:?}");
     assert_eq!(
         u.app.session.docs[2].uid,
@@ -249,8 +256,9 @@ fn a_system_title_bar_leaves_the_window_alone() {
 }
 
 /// The main window's first tab closing: (its file's uid, the close button of the first tab).
-fn first_tab(u: &Ui) -> (u64, Pos2) {
-    (u.app.session.docs[0].uid, pos2(156.0, 20.0))
+fn first_tab(u: &mut Ui) -> (u64, Pos2) {
+    u.frame(vec![]);
+    (u.app.session.docs[0].uid, pos2(u.app.ui.tab_hits[0].2.right() - 16., 20.))
 }
 
 /// Whether file `uid` is still open in a tab.
@@ -273,7 +281,7 @@ fn closing_a_tab_with_unsaved_changes_asks() {
     u.app.session.execute("file.new", &json!({})).unwrap();
     u.app.session.execute("doc.switch", &json!({"index": 0})).unwrap();
     u.app.session.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
-    let (uid, close) = first_tab(&u);
+    let (uid, close) = first_tab(&mut u);
     u.frame(vec![Event::PointerMoved(close)]);
     u.click(close);
     u.frame(vec![]);
@@ -295,7 +303,7 @@ fn closing_a_tab_with_unsaved_changes_asks() {
     u.app.session.execute("doc.switch", &json!({"index": 0})).unwrap();
     u.app.session.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
     u.app.session.execute("file.new", &json!({})).unwrap();
-    let (uid, close) = first_tab(&u);
+    let (uid, close) = first_tab(&mut u);
     u.frame(vec![Event::PointerMoved(close)]);
     u.modifiers = egui::Modifiers::ALT;
     u.click(close);
@@ -324,7 +332,7 @@ fn save_in_the_tab_question_saves_then_closes() {
     u.app.session.execute("file.save", &json!({"path": path.to_string_lossy()})).unwrap();
     let saved = std::fs::metadata(&path).unwrap().len();
     u.app.session.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 40, "height": 40})).unwrap();
-    let (uid, close) = first_tab(&u);
+    let (uid, close) = first_tab(&mut u);
     u.frame(vec![Event::PointerMoved(close)]);
     u.click(close);
     u.frame(vec![]);
@@ -339,7 +347,7 @@ fn save_in_the_tab_question_saves_then_closes() {
     // No path: Save as starts (headless: no dialog can open), and the tab stays open.
     u.app.session.execute("doc.switch", &json!({"index": 0})).unwrap();
     u.app.session.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 40, "height": 40})).unwrap();
-    let (uid, close) = first_tab(&u);
+    let (uid, close) = first_tab(&mut u);
     u.frame(vec![Event::PointerMoved(close)]);
     u.click(close);
     let ctx = u.ctx.clone();
@@ -375,4 +383,21 @@ fn gnome_layout_puts_the_buttons_where_the_desktop_does() {
     }
     u.click(at(Caption::Close));
     assert!(u.frame(vec![]).contains(&ViewportCommand::Close));
+}
+
+#[test]
+fn a_pin_and_the_active_document_stay_visible_when_the_strip_overflows() {
+    let mut u = Ui::new(TitleBar::Custom);
+    let pinned = u.app.session.docs[0].uid;
+    u.app.ui.pinned_docs.insert(pinned);
+    for k in 0..19 {
+        u.app.session.execute("file.new", &json!({"name":format!("Project {k}")})).unwrap();
+    }
+    let active = u.app.session.ds().unwrap().uid;
+    u.frame(vec![]);
+    let hits = &u.app.ui.tab_hits;
+    assert!(hits.len() < u.app.session.docs.len());
+    assert_eq!(hits[0].1, pinned);
+    assert!(hits.iter().any(|hit| hit.1 == active));
+    assert!(hits.windows(2).all(|pair| pair[0].2.right() <= pair[1].2.left()));
 }

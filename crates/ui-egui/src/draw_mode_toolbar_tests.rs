@@ -16,7 +16,7 @@ fn buttons(u: &mut Ui) -> Vec<(String, Pos2, bool)> {
     let out = u.frame_output(vec![]);
     let nodes = out.platform_output.accesskit_update.expect("an AccessKit update").nodes;
     // The pill sits 12 above the canvas's bottom edge and is 48 tall.
-    let pill = u.app.canvas.rect.max.y - 70.0;
+    let pill = u.app.canvas.rect.max.y - 95.0;
     let on = |n: &Node| n.toggled() == Some(Toggled::True);
     nodes
         .iter()
@@ -36,11 +36,66 @@ fn find(u: &mut Ui, label: &str) -> Option<(Pos2, bool)> {
 }
 
 fn on(u: &mut Ui, label: &str) -> bool {
+    if label == "Draw" {
+        return find(u, "Mode · Draw").is_some();
+    }
     find(u, label).unwrap_or_else(|| panic!("no {label} button")).1
 }
 
+pub(crate) fn menu_mode(u: &mut Ui, label: &str) -> Pos2 {
+    let (_, at, _) = buttons(u).into_iter().find(|(name, _, _)| name.starts_with("Mode · ")).expect("persistent mode menu");
+    u.button(at, true);
+    u.button(at, false);
+    for _ in 0..3 {
+        u.frame(vec![]);
+    }
+    let out = u.frame_output(vec![]);
+    let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+    let items: Vec<_> = nodes.iter().map(|(_, n)| n).filter(|n| n.role() == Role::MenuItemCheckBox).collect();
+    let names = ["Draw", "Design", "Prototype", "Animation", "Inspect"];
+    for name in names {
+        assert!(items.iter().any(|n| n.label() == Some(name)), "missing {name}");
+    }
+    let b = items.into_iter().find(|n| n.label() == Some(label)).expect(label).bounds().unwrap();
+    pos2(((b.x0 + b.x1) / 2.) as f32, ((b.y0 + b.y1) / 2.) as f32)
+}
+
+#[test]
+fn cami_logo_toggles_main_menu_above_toolbar_including_focus() {
+    let mut u = Ui::new(Session::new());
+    for focus in [false, true] {
+        u.app.session.ds_mut().unwrap().view.focus_mode = focus;
+        click(&mut u, "Main menu");
+        assert!(u.app.ui.main_menu);
+        let logo = u.app.ui.toolbar_menu_anchor.unwrap();
+        u.frame(vec![]);
+        let menu = u.ctx.memory(|m| m.area_rect(crate::menus::main_menu_id())).unwrap();
+        assert!(menu.bottom() <= logo.top());
+        click(&mut u, "Main menu");
+        assert!(!u.app.ui.main_menu);
+        assert_eq!(u.app.session.ds().unwrap().view.focus_mode, focus);
+    }
+}
+
+#[test]
+fn mode_picker_stays_available_in_all_modes_and_focus() {
+    let mut u = Ui::new(Session::new());
+    for focus in [false, true] {
+        u.app.session.ds_mut().unwrap().view.focus_mode = focus;
+        for label in ["Draw", "Prototype", "Animation", "Inspect", "Design"] {
+            click(&mut u, label);
+            assert!(find(&mut u, &format!("Mode · {label}")).is_some(), "{label} focus={focus}");
+            assert_eq!(u.app.session.ds().unwrap().view.focus_mode, focus);
+        }
+    }
+}
+
 fn click(u: &mut Ui, label: &str) {
-    let (p, _) = find(u, label).unwrap_or_else(|| panic!("no {label} button"));
+    let p = if matches!(label, "Draw" | "Design" | "Prototype" | "Animation" | "Inspect") {
+        menu_mode(u, label)
+    } else {
+        find(u, label).unwrap_or_else(|| panic!("no {label} button")).0
+    };
     u.button(p, true);
     u.button(p, false);
     u.frame(vec![]);

@@ -436,7 +436,27 @@ pub(super) fn input(p: &mut Presenter, ctx: &egui::Context, l: &Layout, mode: In
             i.pointer.button_pressed(egui::PointerButton::Primary),
             released,
             i.pointer.primary_down(),
-            i.smooth_scroll_delta,
+            {
+                // Use the gesture's current direction, not residual momentum from the other axis.
+                // Keep egui's distance, smoothing, zoom and modifier handling.
+                let delta = i.smooth_scroll_delta;
+                let intent = i
+                    .events
+                    .iter()
+                    .filter_map(|event| match event {
+                        egui::Event::MouseWheel { delta, modifiers, .. } if modifiers.is_none() => Some(*delta),
+                        _ => None,
+                    })
+                    .fold(Vec2::ZERO, |sum, d| sum + d);
+                let axis = if intent != Vec2::ZERO { intent } else { delta };
+                if axis.x.abs() > 2.0 * axis.y.abs() {
+                    vec2(delta.x, 0.0)
+                } else if axis.y.abs() > 2.0 * axis.x.abs() {
+                    vec2(0.0, delta.y)
+                } else {
+                    delta
+                }
+            },
             i.pointer.velocity(),
             f64::from(i.unstable_dt).clamp(1.0 / 500.0, 0.1),
             (keys, repeats),

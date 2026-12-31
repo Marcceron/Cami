@@ -61,8 +61,8 @@ fn the_publish_dialog() {
     key(&mut h, Key::Escape);
     assert!(h.app.ui.live.publish.is_none(), "Escape closes it");
     // From the Share popover, then publish.
-    let shapes = h.frames(2);
-    h.click(text_center(&shapes, "Share"));
+    h.frames(2);
+    h.click(h.share_button());
     let shapes = h.frames(2);
     h.click(text_center(&shapes, "Advanced"));
     let shapes = h.frames(2);
@@ -161,8 +161,8 @@ fn a_published_file_shows_its_links() {
         expires: None,
     });
     h.send(vec![LiveEvent::Hosting(hosting(Some(1_800_000_000)))]);
-    let shapes = h.frames(2);
-    h.click(text_center(&shapes, "Share"));
+    h.frames(2);
+    h.click(h.share_button());
     let shapes = h.frames(2);
     assert!(has_text(&shapes, "Published · nobody else here yet"));
     assert!(has_text(&shapes, "127.0.0.1:47900 · Can edit"));
@@ -213,8 +213,8 @@ fn a_view_link_shows_the_badge_and_only_the_moving_tools() {
     assert_eq!(h.app.session.tool.tool, ToolId::Move);
     assert!(h.app.ui.last_error.as_deref().is_some_and(|e| e.contains("View only")));
     // The Share popover says what the link allows.
-    let shapes = h.frames(1);
-    h.click(text_center(&shapes, "Share"));
+    h.frames(1);
+    h.click(h.share_button());
     let shapes = h.frames(2);
     assert!(has_text(&shapes, "127.0.0.1:47900 · View only"));
     assert!(has_text(&shapes, "View only: you see every change as it happens but can't edit. Leave to keep a copy you can edit."));
@@ -242,8 +242,8 @@ fn a_comment_link_shows_its_badge_and_leaves_the_comment_tool() {
     assert_eq!(h.app.session.tool.tool, ToolId::Comment);
     assert!(h.app.ui.last_error.as_deref().is_some_and(|e| e.contains("Can comment")));
     // The Share popover says what the link allows.
-    let shapes = h.frames(1);
-    h.click(text_center(&shapes, "Share"));
+    h.frames(1);
+    h.click(h.share_button());
     let shapes = h.frames(2);
     assert!(has_text(&shapes, "127.0.0.1:47900 · Can comment"));
     assert!(has_text(&shapes, "Can comment: you see every change as it happens and can comment, but can't edit. Leave to keep a copy you can edit."));

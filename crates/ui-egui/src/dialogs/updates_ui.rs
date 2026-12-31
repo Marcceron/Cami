@@ -67,6 +67,9 @@ impl FigApp {
     /// when it exits, before it ends the process; later calls do nothing.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn start_pending_update(&mut self) {
+        if let Some(cami) = self.updates_rt.cami.as_mut() {
+            cami.install_on_exit();
+        }
         if let Some(updater) = self.updates_rt.updater.as_mut() {
             updater.start_pending_update();
         }

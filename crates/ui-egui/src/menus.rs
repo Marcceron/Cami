@@ -453,6 +453,7 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
     // A closed menu forgets its open submenus (and a context menu opened somewhere else starts
     // afresh), so neither reopens with a stale submenu showing.
     if !app.ui.main_menu {
+        app.ui.toolbar_menu_anchor = None;
         forget_tree(ctx, main_menu_id());
     }
     let ctx_at = app.ui.context_menu.as_ref().map(|(p, _)| *p);
@@ -468,10 +469,19 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
     // Main menu.
     if app.ui.main_menu {
         let mut close = false;
-        let area = egui::Area::new(main_menu_id())
-            .fixed_pos(pos2(8.0, crate::tabs::HEIGHT + 48.0))
-            .order(egui::Order::Foreground)
-            .constrain_to(tree::vertical_bounds(ctx))
+        let anchor = app.ui.toolbar_menu_anchor;
+        let area = egui::Area::new(main_menu_id()).order(egui::Order::Foreground);
+        let area = if let Some(logo) = anchor {
+            let (pivot, pos) = if app.ui.mirrored {
+                (egui::Align2::RIGHT_BOTTOM, logo.right_top())
+            } else {
+                (egui::Align2::LEFT_BOTTOM, logo.left_top())
+            };
+            area.pivot(pivot).fixed_pos(pos - vec2(0., 6.)).constrain_to(ctx.content_rect().shrink(4.))
+        } else {
+            area.fixed_pos(pos2(8.0, crate::tabs::HEIGHT + 48.0)).constrain_to(tree::vertical_bounds(ctx))
+        };
+        let area = area
             .show(ctx, |ui| {
                 menu_frame(ui, &t, At { root: main_menu_id(), path: String::new() }, |ui| {
                     // Quick actions search row.
@@ -511,8 +521,9 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                     }
                 });
             });
-        let clicked_outside = ctx.input(|i| i.pointer.any_pressed()) && !over_menu(ctx) || ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        if close || (clicked_outside && !area.response.hovered()) {
+        let clicked_outside = ctx.input(|i| i.pointer.any_pressed()) && !over_menu(ctx);
+        let on_logo = ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| anchor.is_some_and(|r| r.contains(p))));
+        if close || (clicked_outside && !area.response.hovered() && !on_logo) || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             app.ui.main_menu = false;
             forget_tree(ctx, main_menu_id());
         }

@@ -152,7 +152,8 @@ fn lines_in(out: &egui::FullOutput, r: Rect) -> Vec<Color32> {
 fn a_file_tabs_menu_reads_on_its_popup_in_both_themes() {
     for dark in [false, true] {
         let (mut u, t) = app(Session::new(), dark);
-        click(&mut u, pos2(100.0, 20.0), PointerButton::Secondary);
+        let tab = u.app.ui.tab_hits[0].2.center();
+        click(&mut u, tab, PointerButton::Secondary);
         let texts = menu_texts(&settle(&mut u));
         let Some((_, col)) = texts.iter().find(|(s, _)| s == "Open in new window") else { panic!("the tab's menu opened (dark {dark}): {texts:?}") };
         let ratio = color(*col).contrast(color(t.panel));
@@ -175,7 +176,10 @@ fn the_board_bars_shape_menu_shows_every_shape_in_both_themes() {
         // Every shape but the picked one (white on the green highlight) on the popup itself.
         for b in BoardShape::ALL.into_iter().filter(|b| *b != BoardShape::Rectangle) {
             let label = crate::i18n::tr(b.label());
-            let cell = all.iter().find(|n| n.label() == Some(label)).unwrap_or_else(|| panic!("{label} in the menu (dark {dark})"));
+            let cell = all
+                .iter()
+                .find(|n| n.label() == Some(label) && bounds(n).top() >= crate::tabs::HEIGHT)
+                .unwrap_or_else(|| panic!("{label} in the menu (dark {dark})"));
             let lines = lines_in(&out, bounds(cell));
             assert!(!lines.is_empty(), "{label}'s outline painted (dark {dark})");
             for c in lines {

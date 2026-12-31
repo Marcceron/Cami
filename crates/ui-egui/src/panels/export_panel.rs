@@ -59,7 +59,11 @@ pub fn section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &[NodeId
     let ids = sel.to_vec();
     let Exports { list, mixed, text, layers, first, name } = crate::selection_cache::cached(ui.ctx(), "exports", doc, sel, &[], || exports(doc, sel));
     let tip = if mixed { tr("Replace mixed export settings") } else { tr("Add export setting") };
-    if widgets::section_header(ui, tr("Export"), &[(Icon::Plus, tip)], list.is_empty()).is_some() {
+    let (add, _, folded) = widgets::inspector_header(app, ui, "export", tr("Export"), &[(Icon::Plus, tip)], list.is_empty());
+    if folded {
+        return;
+    }
+    if add.is_some() {
         if mixed {
             app.set_props(&ids, json!({"exports": [ExportSetting::default()]}));
         } else {

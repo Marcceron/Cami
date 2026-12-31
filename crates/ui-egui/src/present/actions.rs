@@ -398,7 +398,7 @@ impl Presenter {
         let scale = texture_scale(ctx, bounds, px_scale);
         let aligned = |v: f64| (v * scale - (v * scale).round()).abs() < 1e-8;
         let retained = if id == self.current && scale == px_scale && aligned(bounds.x0) && aligned(bounds.y0) {
-            super::draw::frame_image(self, doc.clone(), bounds, scale, t).map(|(image, _)| {
+            super::draw::frame_image(self, doc.clone(), bounds, scale, t, false).and_then(|(img, _)| img).map(|image| {
                 // Retained views keep an extra edge pixel for pans. A whole-frame texture keeps
                 // the exact export box and pixel budget, including its sharp-detail contract.
                 let (w, h) = figcraft_render::area_pixels(bounds, scale);

@@ -228,7 +228,8 @@ static ROWS: &[Row] = &[
     doc(Selection, "Select matching layers", &["Alt+Cmd+A"], &["Ctrl+Alt+A"], Bound("select.matching"), ""),
     doc(Selection, "Deselect", &["Escape"], &[], Bound("select.none"), "steps out of editing first"),
     doc(Selection, "Select the parent", &["Shift+Enter", "\\"], &[], Bound("select.parent"), ""),
-    doc(Selection, "Next sibling", &["Tab"], &[], Bound("select.next"), ""),
+    pin(View, "view.focusMode", &["Tab"], &[]),
+    doc(Selection, "Next sibling", &["Tab"], &[], Moved("select.next",&["Ctrl+Alt+N"],&[]), "Tab toggles focus mode in Cami"),
     doc(Selection, "Previous sibling", &["Shift+Tab"], &[], Bound("select.previous"), ""),
     doc(Selection, "Group", &["Cmd+G"], &[], Bound("object.group"), ""),
     doc(Selection, "Ungroup", &["Shift+Cmd+G", "Cmd+Delete"], &[], Bound("object.ungroup"), "Cmd/Ctrl+Backspace was unbound before"),
@@ -423,7 +424,7 @@ fn counts_match_the_docs() {
     let reserved = documented.iter().filter(|r| !r.reserved.is_empty()).count();
     let pinned = ROWS.len() - documented.len();
     // docs/ui-parity.md quotes these.
-    assert_eq!((documented.len(), bound, moved, missing, reserved, pinned), (137, 136, 1, 0, 2, 63));
+    assert_eq!((documented.len(), bound, moved, missing, reserved, pinned), (137, 135, 2, 0, 2, 64));
 }
 
 #[test]

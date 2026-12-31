@@ -51,6 +51,7 @@ mod media;
 mod navigate;
 mod player;
 mod scroll;
+mod strip;
 mod transition;
 
 #[cfg(test)]
@@ -58,6 +59,7 @@ mod picture_tests;
 
 #[cfg(test)]
 use chrome::choose_device;
+pub(crate) use chrome::pops_out;
 pub use chrome::{Pane, PresentTab, PresentWindow, open_window, pane_id, show, show_pane, show_window};
 #[cfg(test)]
 pub(crate) use chrome::{own_title_bar, pane_captions, pane_title_bar, pane_window};
@@ -155,6 +157,7 @@ struct FrameTex {
 
 /// A transition in progress from a captured state to the current one.
 struct Anim {
+    plan: Option<(u64, transition::SmartPlan)>,
     from_doc: Document,
     from_frame: NodeId,
     from_tex: Option<FrameTex>,
@@ -341,6 +344,8 @@ pub struct Presenter {
     /// The screen a responsive prototype's frame is resized to (None: frames keep their size).
     fit: Option<(f64, f64)>,
     rev: u64,
+    nested_moved: bool,
+    strip: Option<strip::Strip>,
     display: Option<(u64, Document)>,
     scroll_anim: Option<ScrollAnim>,
     anim: Option<Anim>,
@@ -349,6 +354,8 @@ pub struct Presenter {
     anim_renderer: figcraft_render::Retained,
     #[cfg(test)]
     anim_work: Vec<figcraft_render::Work>,
+    #[cfg(test)]
+    motion_patch_pixels: usize,
     /// The fraction of the device resolution smart-animate frames are rendered at, so a heavy
     /// frame still renders within [`draw::ANIM_FRAME_MS`] and the motion keeps its in-between
     /// frames (see [`draw::next_anim_detail`]). Kept from one transition to the next.
@@ -469,6 +476,8 @@ impl Presenter {
             doc: None,
             fit: None,
             rev: 0,
+            nested_moved: false,
+            strip: None,
             display: None,
             scroll_anim: None,
             anim: None,
@@ -476,6 +485,8 @@ impl Presenter {
             anim_renderer: figcraft_render::Retained::default(),
             #[cfg(test)]
             anim_work: Vec::new(),
+            #[cfg(test)]
+            motion_patch_pixels: 0,
             anim_detail: 1.0,
             #[cfg(test)]
             anim_cost: None,

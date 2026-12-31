@@ -68,7 +68,7 @@ fn out(u: &Ui) -> bool {
 }
 
 #[test]
-fn hiding_the_bar_widens_the_canvas_and_is_kept() {
+fn the_horizontal_bar_takes_no_canvas_width_and_auto_hide_is_kept() {
     let kept = Kept::default();
     let mut u = ui(false);
     u.app.services = Box::new(Keeps(kept.clone()));
@@ -77,8 +77,8 @@ fn hiding_the_bar_widens_the_canvas_and_is_kept() {
     u.app.run(COMMAND, json!({}));
     u.frame(vec![]);
     let hidden = canvas(&u);
-    assert!(hidden.0 < shown.0 && hidden.1 == shown.1, "the canvas takes the bar's width: {shown:?} → {hidden:?}");
-    assert_eq!(shown.0 - hidden.0, layers::RAIL_WIDTH);
+    assert_eq!(hidden, shown, "the new bar uses the title strip");
+    assert_eq!(shown.0, u.app.ui.left_width);
     assert_eq!(figcraft_engine::cmd::view::checked(&u.app.session, COMMAND), Some(true), "the View menu item is checked");
     assert_eq!(kept.lock().unwrap().last(), Some(&true), "kept at once");
     assert_eq!(u.app.inspect()["navBar"], json!({"autoHide": true, "out": false}));
@@ -188,4 +188,61 @@ fn hide_ui_and_minimize_take_the_bar_and_its_edge() {
     u.app.run("view.minimize", json!({"on": true}));
     u.frame(vec![]);
     assert!(!out(&u), "minimizing takes it away");
+}
+
+#[test]
+fn focus_peeks_overlay_the_canvas_and_restore_the_docked_layout() {
+    let mut u = ui(false);
+    let before = canvas(&u);
+    u.app.run("view.focusMode", json!({}));
+    point(&mut u, pos2(700., 450.));
+    let full = canvas(&u);
+    assert!(full.0 < before.0 && full.1 > before.1);
+    for (x, side) in [(1., crate::MobilePanel::Left), (WINDOW_W - 1., crate::MobilePanel::Right)] {
+        point(&mut u, pos2(x, 450.));
+        assert_eq!(u.app.ui.peek, Some(side));
+        assert_eq!(canvas(&u), full);
+        point(&mut u, pos2(700., 450.));
+        assert!(u.app.ui.peek.is_none());
+    }
+    u.app.run("view.focusMode", json!({}));
+    u.frame(vec![]);
+    assert_eq!(canvas(&u), before);
+}
+
+#[test]
+fn inspector_undocks_and_remembers_folded_sections() {
+    let mut u = ui(false);
+    let docked = canvas(&u);
+    let sel = u.app.session.docs[0].doc.pages[0];
+    let child = u.app.session.doc().unwrap().node(sel).unwrap().children[0];
+    u.app.run("select.set", json!({"ids":[child]}));
+    let layout = control(&mut u, Role::Button, "Layout").expect("Layout disclosure");
+    click(&mut u, layout);
+    assert!(u.app.session.prefs.folded_inspector.contains("layout"));
+    let saved = serde_json::to_value(&u.app.session.prefs).unwrap();
+    let prefs: Prefs = serde_json::from_value(saved).unwrap();
+    assert!(prefs.folded_inspector.contains("layout"));
+    let float = control(&mut u, Role::Button, "Float inspector").expect("Undock button");
+    click(&mut u, float);
+    u.frame(vec![]);
+    assert!(canvas(&u).1 > docked.1);
+    let dock = control(&mut u, Role::Button, "Dock inspector").expect("Dock button");
+    click(&mut u, dock);
+    u.frame(vec![]);
+    assert_eq!(canvas(&u), docked);
+}
+
+#[test]
+fn floating_tabs_pass_gaps_to_the_canvas_but_buttons_keep_the_click() {
+    let mut u = ui(false);
+    assert!(u.app.ui.floating_tabs);
+    assert!(u.app.canvas.rect.top() < 1.);
+    u.app.run("tool.set", json!({"tool":"pen"}));
+    let tab = u.app.ui.tab_hits[0].2;
+    click(&mut u, tab.left_center() + egui::vec2(20., 0.));
+    assert!(u.app.session.tool.pen.is_none());
+    let point = pos2(tab.right() + 40., tab.center().y);
+    click(&mut u, point);
+    assert!(u.app.session.tool.pen.is_some(), "the transparent gap edits the canvas");
 }

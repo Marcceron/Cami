@@ -2,7 +2,6 @@
 //! to Move, and the canvas of Prototype or Inspect takes no more pen points. Driven by the panel
 //! keys and by the toolbar's mode switcher.
 
-use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Pos2, pos2};
 use figcraft_engine::Session;
 use figcraft_engine::tools::ToolId;
@@ -29,15 +28,10 @@ fn layers(u: &Ui) -> usize {
     doc.node(u.app.session.page().unwrap()).unwrap().children.len()
 }
 
-/// The middle of the toolbar's mode button named `label`, found in the AccessKit tree.
+/// Open the picker on a narrower screen and return the requested item.
 fn mode_button(u: &mut Ui, label: &str) -> Pos2 {
-    u.ctx.enable_accesskit();
-    u.frame(vec![]);
-    let out = u.frame_output(vec![]);
-    let nodes = out.platform_output.accesskit_update.expect("an AccessKit update").nodes;
-    let n = nodes.iter().map(|(_, n)| n).find(|n| n.role() == Role::Button && n.label() == Some(label)).expect(label);
-    let b = n.bounds().expect("bounds");
-    pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32)
+    u.screen.x = 1080.;
+    crate::draw_mode_toolbar_tests::menu_mode(u, label)
 }
 
 /// A pen path with two anchors still open on an empty page.

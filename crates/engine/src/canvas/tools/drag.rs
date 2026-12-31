@@ -18,6 +18,29 @@ impl Session {
     }
 
     pub(super) fn move_down(&mut self, ev: &PointerEvent) -> Result<()> {
+        // A new press must not borrow an older edit's undo snapshot. In particular an
+        // unmoved release and the second click of a double-click cancel their own move.
+        // Text and vector editors own longer-lived interactions and finish them themselves.
+        let ds = self.ds()?;
+        if ds.interaction.is_some() && ds.text_edit.is_none() && ds.vector_edit.is_none() {
+            match self.tool.gesture {
+                Gesture::None => self.commit_interaction()?,
+                Gesture::Move { .. } | Gesture::Resize { .. } | Gesture::Rotate { .. } | Gesture::Arc { .. } | Gesture::Shape { .. } => {
+                    // Lost release: keep the last legal preview, without dragging to the new press.
+                    if self.refused(&self.selection(), self.tool.moves_layers()) {
+                        self.cancel_interaction()?;
+                    } else {
+                        self.commit_interaction()?;
+                    }
+                    self.tool.gesture = Gesture::None;
+                    self.tool.overlay.guides.clear();
+                    self.tool.overlay.drop_target = None;
+                    self.tool.overlay.drop_cell = None;
+                    self.tool.overlay.insert_line = None;
+                }
+                _ => {}
+            }
+        }
         let ds = self.ds()?;
         let (doc, sel, page) = (ds.doc.clone(), ds.selection.clone(), ds.page);
         // Clicking outside the text being edited ends editing.

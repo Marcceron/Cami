@@ -61,7 +61,7 @@ fn a_long_name_is_painted_in_full_and_the_list_scrolls_sideways() {
     let (elided, p, size) = painted(&mut u, "Size=small");
     assert!(!elided, "the whole name, not an elided one");
     // The panel is 240 pt wide: the name runs past it, into the space a sideways scroll shows.
-    assert!(p.x + size.x > 320.0, "the name runs past the panel: {} + {}", p.x, size.x);
+    assert!(p.x + size.x > u.app.canvas.rect.left() + 24., "the name runs past the panel: {} + {}", p.x, size.x);
     let at = u.row_at(long);
     wheel_sideways(&mut u, at, 120.0);
     let (_, scrolled, _) = painted(&mut u, "Size=small");
@@ -87,7 +87,7 @@ fn a_deeply_nested_name_gets_its_indent_too() {
     let mut u = Ui::new(s);
     let (elided, p, size) = painted(&mut u, "Component set original");
     assert!(!elided, "the nested name reads in full");
-    assert!(p.x + size.x > 320.0, "it runs past the panel: {} + {}", p.x, size.x);
+    assert!(p.x + size.x > u.app.canvas.rect.left() + 24., "it runs past the panel: {} + {}", p.x, size.x);
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn the_eye_of_an_ordinary_row_stays_where_it_was() {
                 u.frame(vec![]);
             }
             let eye = buttons(&mut u, "Hidden");
-            let x = if mirrored { 1158.0 } else { 262.0 };
+            let x = if mirrored { 1214.0 } else { 206.0 };
             assert_eq!(eye.iter().map(|r| (r.min.x, r.max.x)).collect::<Vec<_>>(), [(x, x + 20.0)], "{count} rows, mirrored {mirrored}");
         }
     }

@@ -32,9 +32,6 @@ const PAD: f32 = 8.0;
 const GAP: f32 = 8.0;
 /// The extra space between two parts of a pill (with a GAP after it).
 const DIVIDER: f32 = 1.0;
-/// The mode switcher's marks: smaller than the tools' (13–14 pt).
-const MODE_GLYPH: f32 = 14.0;
-
 /// Where a pill's items go: laid out from its start edge, its left, and mirrored across the pill
 /// in a right-to-left window, so the first tool is at its right end.
 #[derive(Clone, Copy)]
@@ -64,6 +61,7 @@ fn glyph_rect(r: Rect) -> Rect {
     Rect::from_center_size(r.center(), vec2(GLYPH, GLYPH))
 }
 
+#[derive(Clone, Copy)]
 struct Group {
     key: &'static str,
     /// The flyout button's name for screen readers.
@@ -206,6 +204,8 @@ fn groups_for(app: &FigApp, board: bool) -> &'static [Group] {
         DRAW_GROUPS
     } else if app.ui.right_tab == crate::RightTab::Inspect {
         DEV_GROUPS
+    } else if app.ui.studio_chrome || app.session.ds().is_ok_and(|d| d.view.focus_mode) {
+        &[MOVE, FRAME, TEXT, SHAPE, PEN, COMMENT]
     } else {
         GROUPS
     }
@@ -214,7 +214,7 @@ fn groups_for(app: &FigApp, board: bool) -> &'static [Group] {
 /// The top of what the toolbar covers on the canvas at `canvas`: the pill's top edge, or with the
 /// main toolbar's standing drawing tools shown (Draw mode), the top of the room they take above it.
 pub(crate) fn covered_top(app: &FigApp, canvas: Rect) -> f32 {
-    let pill = pill_rect(canvas, 0.0);
+    let pill = pill_rect(bar_canvas(app, canvas), 0.);
     // The main toolbar is shown unless the file is read only, or vector edit or the shape builder
     // swaps it for their own pills (see `show`).
     let main = app.session.active_read_only().is_none()
@@ -228,25 +228,65 @@ pub(crate) fn covered_top(app: &FigApp, canvas: Rect) -> f32 {
 /// read as one bar.
 pub(crate) fn bar_width(app: &FigApp) -> f32 {
     let board = app.session.doc().is_ok_and(figcraft_engine::board::is_board);
-    main_width(groups_for(app, board), board)
+    main_width(&visible_groups(app, board), board)
 }
 
-/// The main toolbar pill's width: the tool groups with their flyout carets, Actions and the mode
-/// switcher (boards: the templates and the Design panel's buttons instead).
+/// Tool groups and Actions. Only boards have two more inline buttons.
 fn main_width(groups: &[Group], board: bool) -> f32 {
     let tools: f32 = groups.iter().map(|g| TOOL_CELL + if g.has_flyout() { FLYOUT_GAP + FLYOUT_W } else { 0.0 }).sum();
-    // The end, and the gaps that aren't a group's own: after Actions (and between a board's two
-    // buttons, which the end counts as one item).
-    let (end, gaps) = if board { (2.0 * TOOL_CELL, 2.0) } else { (5.0 * TOOL_CELL, 1.0) };
-    PAD * 2.0 + tools + (groups.len() as f32 + gaps) * GAP + TOOL_CELL + end
+    PAD * 2.0 + tools + groups.len() as f32 * GAP + TOOL_CELL + if board { 2. * (TOOL_CELL + GAP) } else { 0. }
 }
 
-/// The main toolbar pill: the tool groups with their flyouts, Actions, then the
-/// Draw · Design · Prototype · Animation · Inspect mode switcher (on a board, its two buttons).
+fn visible_groups(app: &FigApp, board: bool) -> std::borrow::Cow<'static, [Group]> {
+    let all = groups_for(app, board);
+    if app.session.prefs.hidden_tools.is_empty() || board || drawing(app) || app.ui.right_tab == crate::RightTab::Inspect {
+        return std::borrow::Cow::Borrowed(all);
+    }
+    std::borrow::Cow::Owned(all.iter().copied().filter(|g| g.key == "move" || !app.session.prefs.hidden_tools.contains(g.key)).collect())
+}
+
+fn customize(app: &mut FigApp, ui: &mut Ui) {
+    let focus = app.session.ds().is_ok_and(|d| d.view.focus_mode);
+    if crate::right::menu_check(ui, focus, tr("Focus mode"), crate::shortcuts::shortcut("view.focusMode").unwrap_or("")) {
+        app.run("view.focusMode", json!({}));
+        ui.close();
+    }
+    ui.separator();
+    ui.menu_button(tr("Customize toolbar"), |ui| {
+        for group in GROUPS.iter().skip(1) {
+            if crate::right::menu_check(ui, !app.session.prefs.hidden_tools.contains(group.key), tr(group.name), "") {
+                if !app.session.prefs.hidden_tools.remove(group.key) {
+                    app.session.prefs.hidden_tools.insert(group.key.to_owned());
+                }
+                app.save_prefs();
+            }
+        }
+    });
+}
+
+/// Keep the mode picker outside the scrolling tool strip, including in Draw,
+/// Motion and focus mode. Centre the strip whenever both wings have room.
+pub(crate) fn bar_canvas(app: &FigApp, canvas: Rect) -> Rect {
+    if app.session.doc().is_ok_and(figcraft_engine::board::is_board) {
+        return canvas;
+    }
+    let mut room = canvas.shrink2(vec2(0., 25.));
+    if room.width() < bar_width(app) + 220. {
+        let inset = (room.width() - 80.).clamp(0., 110.);
+        if app.ui.mirrored {
+            room.max.x -= inset;
+        } else {
+            room.min.x += inset;
+        }
+    }
+    room
+}
 fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: bool) {
-    let groups = groups_for(app, board);
-    let width = main_width(groups, board);
-    let rect = pill(ui, &mut app.ui.nav, canvas, width, t);
+    let visible = visible_groups(app, board);
+    let groups = visible.as_ref();
+    let width = bar_width(app);
+    let canvas_for_bar = bar_canvas(app, canvas);
+    let rect = pill(ui, &mut app.ui.nav, canvas_for_bar, width, t);
     let row = Row::new(app, rect);
     let cy = rect.center().y;
     let scroll = pill_scroll(ui, rect, width, groups, row.rtl);
@@ -257,7 +297,6 @@ fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: 
     for g in groups {
         x = group_cell(app, ui, g, pos2(x, cy), row, t);
     }
-    // No line between Actions and the mode switcher: the switcher's own field sets it apart.
     x = actions_button(app, ui, x, cy, row, t);
     if board {
         // Boards have no prototypes or Dev Mode; the Design panel is hidden until asked for.
@@ -269,8 +308,6 @@ fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: 
         if tool_cell(ui, t, r, "board_panel", Icon::Panels, app.ui.board_panel, tip).clicked() {
             app.run("view.design", json!({}));
         }
-    } else {
-        mode_switcher(app, ui, x, cy, row, t);
     }
     ui.set_clip_rect(outer_clip);
     // The ink bar clears the drawing tools standing above the pill.
@@ -278,7 +315,54 @@ fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: 
     let above = if stands { stand_rect(rect) } else { rect };
     crate::canvas::ink_bar::show(app, ui, above);
     return_button(app, ui, above, t);
-    help_button(app, ui, canvas, rect, t);
+    if !board {
+        let logo = row.place(Rect::from_center_size(pos2(rect.left() - 78., cy), vec2(40., 40.)));
+        let menu = row.place(Rect::from_center_size(pos2(rect.left() - 34., cy), vec2(50., 34.)));
+        let modes = logo.union(menu).expand2(vec2(2., 0.));
+        crate::glass::shadow(ui.painter(), modes, 20, t.shadow);
+        ui.painter().rect_filled(modes, 20, crate::glass::tint(t.panel));
+        mode_switcher(app, ui, menu, t);
+        let resp = ui.interact(logo, ui.scope_id().with("main_menu_logo"), Sense::click()).tip(tr("Main menu"));
+        if resp.clicked() {
+            app.ui.main_menu = !app.ui.main_menu;
+            app.ui.toolbar_menu_anchor = app.ui.main_menu.then_some(logo);
+        }
+        let open = app.ui.main_menu && app.ui.toolbar_menu_anchor.is_some();
+        if open {
+            app.ui.toolbar_menu_anchor = Some(logo);
+            a11y::popup(&mut app.ui.nav, resp.id, crate::menus::main_menu_id());
+        }
+        a11y::menu_button(&resp, tr("Main menu"), open);
+        if open || resp.hovered() {
+            ui.painter().rect_filled(logo, 20, t.hover);
+        }
+        icons::paint(ui.painter(), glyph_rect(logo), Icon::Logo, t.icon);
+        let settings = row.place(Rect::from_center_size(pos2(rect.right() + 28., cy), vec2(40., 40.)));
+        if canvas.contains_rect(settings) {
+            crate::glass::shadow(ui.painter(), settings, 20, t.shadow);
+            ui.painter().rect_filled(settings, 20, crate::glass::tint(t.panel));
+            let resp = ui.interact(settings, ui.scope_id().with("agent_spark"), Sense::click()).tip(tr("Agent"));
+            icons::phosphor::symbol(ui.painter(), settings.shrink(9.), '\u{e6a2}', if resp.hovered() { t.accent_text } else { t.icon }, false);
+            if resp.clicked() {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    if let Ok(ds) = app.session.ds_mut() {
+                        ds.view.focus_mode = false;
+                    }
+                    crate::chat::ask(app, None);
+                }
+                #[cfg(target_arch = "wasm32")]
+                crate::menus::toggle_palette(&mut app.ui);
+            }
+        }
+    }
+    if board
+        || canvas.width() < rect.width() + 220.
+        || ui.rect_contains_pointer(Rect::from_min_size(canvas.max - vec2(68., 68.), vec2(68., 68.)))
+        || egui::Popup::is_any_open(ui.ctx())
+    {
+        help_button(app, ui, canvas, rect, t);
+    }
 }
 
 /// "Return to instance" above the toolbar pill at `pill`, after Go to main component while the main
@@ -418,8 +502,8 @@ fn actions_button(app: &mut FigApp, ui: &mut Ui, x: f32, cy: f32, row: Row, t: &
     x + TOOL_CELL + GAP
 }
 
-/// The mode switcher from `x` in `row`: Draw · Design · Prototype · Animation · Inspect (code).
-fn mode_switcher(app: &mut FigApp, ui: &mut Ui, x: f32, cy: f32, row: Row, t: &Tokens) {
+/// The trigger, accessible label and menu check share the active workspace.
+fn mode_switcher(app: &mut FigApp, ui: &mut Ui, menu: Rect, t: &Tokens) {
     let modes = [
         (Icon::Pencil, tr("Draw")),
         (Icon::Frame, tr("Design")),
@@ -438,28 +522,33 @@ fn mode_switcher(app: &mut FigApp, ui: &mut Ui, x: f32, cy: f32, row: Row, t: &T
             crate::RightTab::Inspect => 4,
         }
     };
-    let seg = Rect::from_min_size(pos2(x, cy - TOOL_CELL / 2.0), vec2(modes.len() as f32 * TOOL_CELL, TOOL_CELL));
-    ui.painter().rect_filled(row.place(seg), CornerRadius::same(5), t.field);
-    for (i, (icon, tip)) in modes.iter().enumerate() {
-        let r = row.place(Rect::from_min_size(pos2(seg.min.x + i as f32 * TOOL_CELL, seg.min.y), vec2(TOOL_CELL, TOOL_CELL)));
-        let resp = ui.interact(r, ui.scope_id().with(("mode", i)), Sense::click()).on_hover_text(*tip);
-        a11y::toggle(&resp, tip, i == active);
-        if i == active {
-            // The current mode lifts with a plain inset, no outline.
-            ui.painter().rect_filled(r.shrink(2.0), CornerRadius::same(3), t.panel);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(r, CornerRadius::same(5), t.hover);
-        }
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(r.center(), vec2(MODE_GLYPH, MODE_GLYPH)),
-            *icon,
-            if i == active { t.accent_text } else { t.icon_secondary },
-        );
-        if resp.clicked() {
-            pick_mode(app, i);
-        }
+    let label = format!("{} · {}", tr("Mode"), modes[active].1);
+    let resp = ui.interact(menu, ui.scope_id().with("mode_menu"), Sense::click_and_drag()).tip(&label);
+    let open = a11y::menu_open(&resp);
+    a11y::menu_button(&resp, &label, open);
+    ui.painter().rect_filled(menu, 17, if t.dark { Color32::from_rgb(0, 51, 41) } else { t.selected_row });
+    let color = if t.dark { t.accent } else { t.accent_text };
+    let sign = if app.ui.mirrored { -1. } else { 1. };
+    let mark = Rect::from_center_size(menu.center() - vec2(sign * 7., 0.), vec2(19., 19.));
+    let icon = modes[active].0;
+    // Design uses the filled pencil and ruler on the trigger.
+    if icon != Icon::Frame || !icons::phosphor::header_symbol(ui.painter(), mark, '\u{e906}', color, true) {
+        icons::phosphor::header(ui.painter(), mark, icon, color);
     }
+    let arrow = Rect::from_center_size(menu.center() + vec2(sign * 12., 0.), vec2(13., 13.));
+    icons::paint(ui.painter(), arrow, Icon::Chevron, color);
+    crate::right::menu_popup(&resp).width(172.).show(|ui| {
+        for (i, (icon, name)) in modes.into_iter().enumerate() {
+            if crate::right::menu_icon_item(ui, Some(icon), Some(i == active), name, "") {
+                if active != i {
+                    pick_mode(app, i);
+                }
+                ui.close();
+            }
+        }
+        ui.separator();
+        customize(app, ui);
+    });
 }
 
 /// Mode `i` of the switcher chosen.
@@ -485,10 +574,10 @@ fn pick_mode(app: &mut FigApp, i: usize) {
             app.ui.right_tab = crate::RightTab::Prototype;
         }
         3 => {
-            // Animation toggles the Motion timeline. Opening it also moves the right panel off
+            // Opening the Motion timeline moves the right panel off
             // Prototype and ends a pen path: `set_open` does both, so the control channel's
             // `ui.set {motion: true}` lands in the same state as this chip.
-            crate::motion::set_open(app, !app.ui.motion_open);
+            crate::motion::set_open(app, true);
         }
         _ => {
             crate::motion::set_open(app, false);
@@ -509,6 +598,10 @@ fn help_button(app: &mut FigApp, ui: &mut Ui, canvas: Rect, pill: Rect, t: &Toke
     ui.painter().circle_filled(hr.center(), 16.0, t.panel);
     ui.painter().text(hr.center(), Align2::CENTER_CENTER, "?", crate::theme::regular(15.0), t.text);
     crate::right::menu_popup(&hresp).show(|ui| {
+        if !app.session.doc().is_ok_and(figcraft_engine::board::is_board) && canvas.width() < pill.width() + 180. {
+            customize(app, ui);
+            ui.separator();
+        }
         // The Nightly has no update check: the Launcher keeps it on the version it installed.
         let checks = !crate::channel::is_nightly();
         for (l, c) in [
@@ -684,15 +777,9 @@ fn pill(ui: &Ui, nav: &mut Nav, canvas: Rect, width: f32, t: &Tokens) -> Rect {
     a11y::area(nav, Region::Toolbar, rect);
     a11y::container_bounds(ui, rect);
     let painter = ui.painter();
-    for (i, a) in [(6.0, 10u8), (3.0, 16), (1.0, 24)] {
-        painter.rect_filled(
-            rect.expand(i).translate(vec2(0.0, i * 0.5)),
-            CornerRadius::same(crate::theme::PANEL_RADIUS + i as u8),
-            Color32::from_black_alpha(a),
-        );
-    }
-    painter.rect_filled(rect, CornerRadius::same(crate::theme::PANEL_RADIUS), t.panel);
-    painter.rect_stroke(rect, CornerRadius::same(crate::theme::PANEL_RADIUS), Stroke::new(1.0, t.border), StrokeKind::Inside);
+    crate::glass::shadow(painter, rect, 24, t.shadow);
+    painter.rect_filled(rect, CornerRadius::same(24), crate::glass::tint(t.panel));
+    painter.rect_stroke(rect, CornerRadius::same(24), Stroke::new(1.0, t.border), StrokeKind::Inside);
     rect
 }
 
@@ -709,8 +796,12 @@ pub(crate) fn tool_cell(ui: &mut Ui, t: &Tokens, r: Rect, id: impl egui::AsIdSal
     } else {
         Color32::TRANSPARENT
     };
-    ui.painter().rect_filled(r, CornerRadius::same(5), bg);
-    icons::paint(ui.painter(), glyph_rect(r), icon, if active { t.accent_on } else { t.icon });
+    ui.painter().rect_filled(r, CornerRadius::same(16), bg);
+    if active && icon == Icon::Move {
+        icons::phosphor::symbol(ui.painter(), glyph_rect(r), '\u{e1dc}', t.accent_on, true);
+    } else {
+        icons::paint(ui.painter(), glyph_rect(r), icon, if active { t.accent_on } else { t.icon });
+    }
     resp
 }
 
@@ -840,7 +931,8 @@ fn options_flyout(app: &mut FigApp, ui: &mut Ui, g: &Group, anchor: Rect, bottom
     let corner = pos2(flyout_x(anchor, size.x, rtl), bottom - size.y);
     egui::Area::new(flyout_id(g.key)).fixed_pos(corner).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-        ui.painter().rect_filled(rect, CornerRadius::same(crate::theme::MENU_RADIUS), t.menu);
+        crate::glass::shadow(ui.painter(), rect, crate::theme::MENU_RADIUS, t.shadow);
+        ui.painter().rect_filled(rect, CornerRadius::same(crate::theme::MENU_RADIUS), crate::glass::tint(t.menu));
         for (i, c) in items.iter().enumerate() {
             let at = vec2((i % cols) as f32, (i / cols) as f32) * (cell + 4.0);
             let r = crate::widgets::flip_rect(rtl, rect, Rect::from_min_size(rect.min + vec2(pad, pad) + at, vec2(cell, cell)));
@@ -877,7 +969,8 @@ fn flyout(app: &mut FigApp, ui: &mut Ui, g: &Group, anchor: Rect, bottom: f32) {
     let mut chosen = None;
     egui::Area::new(flyout_id(g.key)).fixed_pos(pos2(flyout_x(anchor, w, rtl), bottom - h)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-        ui.painter().rect_filled(rect, CornerRadius::same(crate::theme::MENU_RADIUS), t.menu);
+        crate::glass::shadow(ui.painter(), rect, crate::theme::MENU_RADIUS, t.shadow);
+        ui.painter().rect_filled(rect, CornerRadius::same(crate::theme::MENU_RADIUS), crate::glass::tint(t.menu));
         let mut y = rect.min.y + 8.0;
         for (tid, icon) in g.tools {
             let r = Rect::from_min_size(pos2(rect.min.x + 8.0, y), vec2(w - 16.0, item_h));
@@ -953,7 +1046,7 @@ mod tests {
         assert_eq!(pill_rect(Rect::from_min_size(pos2(0.0, 0.0), vec2(4.0, 4.0)), full).width(), 0.0);
     }
 
-    /// The width the pill asks for is the width its items take — the groups, Actions and the end (the mode switcher, or a board's two buttons), PAD in from either end and one
+    /// The width the pill asks for is the width its items take — the groups, Actions and a board's two extra buttons, PAD in from either end and one
     /// GAP apart — so its last item ends exactly PAD from its right edge.
     #[test]
     fn the_pill_is_as_wide_as_its_items() {
@@ -965,7 +1058,7 @@ mod tests {
                 x += TOOL_CELL + if g.has_flyout() { FLYOUT_GAP + FLYOUT_W } else { 0.0 } + GAP;
             }
             x += TOOL_CELL + GAP; // Actions
-            let end = if board { 2.0 * TOOL_CELL + GAP } else { 5.0 * TOOL_CELL };
+            let end = if board { 2.0 * TOOL_CELL + GAP } else { -GAP };
             assert!((x + end - (pill.max.x - PAD)).abs() < 0.01, "board {board}: {} vs {}", x + end, pill.max.x - PAD);
         }
     }

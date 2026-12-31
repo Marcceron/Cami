@@ -7,8 +7,8 @@ use egui::pos2;
 use figcraft_engine::Session;
 use serde_json::json;
 
+use crate::PANEL_DEFAULT;
 use crate::layers_drag_tests::Ui;
-use crate::{PANEL_DEFAULT, layers};
 
 const WINDOW_W: f32 = 1440.0;
 
@@ -43,7 +43,7 @@ fn the_design_panel_is_on_the_left_and_the_layers_on_the_right() {
     let u = ui(true);
     let (left, right) = canvas(&u);
     assert_eq!(left, PANEL_DEFAULT, "the Design panel from the window's left edge");
-    assert_eq!(right, WINDOW_W - layers::RAIL_WIDTH - PANEL_DEFAULT, "the layers panel and the rail on the right");
+    assert_eq!(right, WINDOW_W - PANEL_DEFAULT, "the layers panel on the right");
     // egui keeps a point between a side panel and the canvas, on the canvas side.
     let design = u.app.ui.right_panel_rect.expect("the Design panel drew");
     assert_eq!((design.min.x, design.max.x), (0.0, PANEL_DEFAULT - 1.0));
@@ -54,7 +54,7 @@ fn the_design_panel_is_on_the_left_and_the_layers_on_the_right() {
 fn an_english_window_is_as_it_was() {
     let u = ui(false);
     let (left, right) = canvas(&u);
-    assert_eq!((left, right), (layers::RAIL_WIDTH + PANEL_DEFAULT, WINDOW_W - PANEL_DEFAULT));
+    assert_eq!((left, right), (PANEL_DEFAULT, WINDOW_W - PANEL_DEFAULT));
     let design = u.app.ui.right_panel_rect.expect("the Design panel drew");
     assert_eq!((design.min.x, design.max.x), (WINDOW_W - PANEL_DEFAULT + 1.0, WINDOW_W));
     assert!(!u.ctx.global_style().right_to_left);
@@ -81,7 +81,7 @@ fn closing_the_layers_panel_gives_the_canvas_the_right_side() {
     let mut u = ui(true);
     u.app.ui.close_left_panel();
     u.frame(vec![]);
-    assert_eq!(canvas(&u), (PANEL_DEFAULT, WINDOW_W - layers::RAIL_WIDTH), "only the rail is left on the right");
+    assert_eq!(canvas(&u), (PANEL_DEFAULT, WINDOW_W), "the canvas reaches the right edge");
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn switching_back_unmirrors_the_window_and_egui() {
     u.app.ui.mirrored = false;
     u.frame(vec![]);
     u.frame(vec![]);
-    assert_eq!(canvas(&u), (layers::RAIL_WIDTH + PANEL_DEFAULT, WINDOW_W - PANEL_DEFAULT));
+    assert_eq!(canvas(&u), (PANEL_DEFAULT, WINDOW_W - PANEL_DEFAULT));
     assert!(!u.ctx.global_style().right_to_left);
 }
 
@@ -208,7 +208,7 @@ fn a_double_click_on_a_mirrored_layers_icon_zooms_to_it() {
         u.frame(vec![Event::PointerMoved(p)]);
         u.app.session.ds().unwrap().hover == Some(far)
     };
-    let panel_end = WINDOW_W - layers::RAIL_WIDTH;
+    let panel_end = WINDOW_W;
     let ys: Vec<f32> = (60..900).step_by(2).map(|y| y as f32).filter(|&y| over(&mut u, pos2(panel_end - 40.0, y))).collect();
     let y = (ys.first().expect("the row") + ys.last().expect("the row")) / 2.0;
     let right = (0..120).map(|d| panel_end - d as f32).find(|&x| over(&mut u, pos2(x, y))).expect("the row's right edge");
@@ -243,11 +243,7 @@ fn a_wide_layers_list_starts_where_its_rows_start() {
         u.app.ui.mirrored = mirrored;
         u.frame(vec![]);
         u.frame(vec![]);
-        let panel = if mirrored {
-            (WINDOW_W - layers::RAIL_WIDTH - PANEL_DEFAULT)..=(WINDOW_W - layers::RAIL_WIDTH)
-        } else {
-            layers::RAIL_WIDTH..=(layers::RAIL_WIDTH + PANEL_DEFAULT)
-        };
+        let panel = if mirrored { (WINDOW_W - PANEL_DEFAULT)..=(WINDOW_W) } else { 0.0..=(PANEL_DEFAULT) };
         for name in ["Short", "Size=small"] {
             let (_, p, size) = painted(&mut u, name);
             let start = if mirrored { p.x + size.x } else { p.x };
@@ -296,7 +292,7 @@ fn a_mirrored_header_paints_the_component_icon_right_of_its_name() {
 /// The Assets panel's x range: on the left after the rail, or mirrored on the right before it.
 fn assets_panel(u: &Ui) -> (f32, f32) {
     let w = u.app.ui.left_width;
-    if u.app.ui.mirrored { (WINDOW_W - layers::RAIL_WIDTH - w, WINDOW_W - layers::RAIL_WIDTH) } else { (layers::RAIL_WIDTH, layers::RAIL_WIDTH + w) }
+    if u.app.ui.mirrored { (WINDOW_W - w, WINDOW_W) } else { (0., w) }
 }
 
 /// A file with a component "Buttons/Primary" (a tile in the "Buttons" folder) and a paint style
@@ -679,6 +675,8 @@ fn picker_ui(mirrored: bool, image: bool) -> Ui {
     s.recent_colors.push(figcraft_color::Color::from_hex("#00FF00").unwrap());
     let mut u = Ui::new(s);
     u.app.ui.mirrored = mirrored;
+    // Compare both directions with the same compact toolbar behind the popup.
+    u.screen.x = 1080.;
     u.app.ui.picker = Some(crate::colorpicker::PickerTarget::Paint { fills: true, index: usize::from(image), ids: vec![id] });
     for _ in 0..4 {
         u.frame(vec![]);

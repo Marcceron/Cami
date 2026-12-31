@@ -14,16 +14,21 @@ use crate::property_rows::PropertyKind;
 pub(super) fn appearance(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
     let ids = sel.to_vec();
     let visible = common(doc, sel, |n| n.visible).unwrap_or(true);
-    let hdr = widgets::section_header(
+    let (hdr, _, folded) = widgets::inspector_header(
+        app,
         ui,
+        "appearance",
         tr("Appearance"),
         &[
             (if visible { Icon::Eye } else { Icon::EyeOff }, crate::shortcuts::tip(tr("Show/Hide"), "object.toggleVisible")),
             (Icon::Variable, tr("Apply variable to visibility")),
-            (Icon::Blend, tr("Blend mode")),
+            (Icon::Plus, tr("Blend mode")),
         ],
         false,
     );
+    if folded {
+        return;
+    }
     if hdr == Some(0) {
         app.run("object.toggleVisible", json!({"ids": ids}));
     }
@@ -70,7 +75,9 @@ pub(super) fn appearance(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[N
     // the other three hold; a rectangle or frame shows a value only when its four corners agree.
     let shown = |n: &Node| if n.kind.has_independent_corners() { n.corners.uniform() } else { n.corners.radii.first().copied() };
     let r = common(doc, sel, |n| shown(n).map(|r| (r * 100.0).round() / 100.0));
-    widgets::sublabels(ui, tr("Opacity"), radius_ok.then_some(tr("Corner radius")));
+    if !app.ui.studio_chrome {
+        widgets::sublabels(ui, tr("Opacity"), radius_ok.then_some(tr("Corner radius")));
+    }
     row(ui, 32.0, |ui| {
         let lead = Lead::Icon(Icon::Opacity, tr("Opacity"));
         let e = crate::variable_ui::number_field_mixed(app, ui, &ids, "opacity", Id::unique("ap_op"), lead, op, "%", col);
@@ -375,7 +382,10 @@ pub(crate) fn paints(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeI
     let paste = if fills { tr("Paste fill") } else { tr("Paste stroke") };
     let add = (Icon::Plus, if fills { tr("Add fill") } else { tr("Add stroke") });
     let buttons = if region { vec![add] } else { vec![(Icon::Styles, tr("Styles")), add] };
-    let (clicked, header) = widgets::section_header_resp(ui, title, &buttons, empty);
+    let (clicked, header, folded) = widgets::inspector_header(app, ui, if fills { "fill" } else { "stroke" }, title, &buttons, empty);
+    if folded {
+        return;
+    }
     if let Some(i) = clicked {
         if buttons.get(i).is_some_and(|(icon, _)| *icon == Icon::Plus) {
             // The new paint goes on top and its picker opens; on a mixed selection it replaces every

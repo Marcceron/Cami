@@ -185,6 +185,8 @@ fn down_on_a_clicked_row_moves_it_one_place_in_a_vertical_auto_layout() {
 /// The middle of `page`'s row in the Pages list, found by clicking down the list until it opens;
 /// then back to `back`.
 fn page_row(u: &mut Ui, page: NodeId, back: NodeId) -> Pos2 {
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     for y in (90..400).step_by(4) {
         let p = pos2(150.0, y as f32);
         u.button(p, true);

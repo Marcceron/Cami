@@ -54,7 +54,22 @@ pub fn layout_section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &
     } else {
         vec![]
     };
-    if widgets::section_header(ui, title, &btns, false).is_some() {
+    let compact_grid = app.ui.studio_chrome && sel.len() == 1 && frames && no_al && !in_instance;
+    let mut btns = btns;
+    if compact_grid {
+        btns[0].0 = Icon::FitContents;
+        btns.push((Icon::ViewGrid, tr("Create grid")));
+    }
+    let (action, header, folded) = widgets::inspector_header(app, ui, "layout", title, &btns, false);
+    if folded {
+        return;
+    }
+    if compact_grid {
+        let popup = egui::Popup::menu(&header).width(206.).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        let popup = if action == Some(1) { popup.open_memory(Some(egui::SetOpenCommand::Bool(true))) } else { popup.open_memory(None) };
+        popup.show(|ui| grid_picker(app, ui, sel[0], None, header.id));
+    }
+    if action == Some(0) {
         app.run(if has_al { "layout.remove" } else { "layout.add" }, json!({"ids": ids}));
     }
     let from_main = tr("In an instance, this comes from the main component");
@@ -68,6 +83,7 @@ pub fn layout_section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &
     }
     if let [id] = sel
         && frames
+        && !compact_grid
         && !in_instance
     {
         let grid = al.as_ref().and_then(Option::as_ref).filter(|layout| layout.mode == LayoutMode::Grid);
@@ -97,7 +113,20 @@ pub fn layout_section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &
     if frames {
         let clip = common(doc, sel, |n| n.clip);
         row(ui, 32.0, |ui| {
-            if widgets::checkbox(ui, clip.unwrap_or(false), tr("Clip content")) {
+            let clicked = if app.ui.studio_chrome {
+                let t = Tokens::get(ui.ctx());
+                let (rect, resp) = ui.allocate_exact_size(vec2(136., 26.), Sense::click());
+                crate::a11y::checkbox_tri(&resp, tr("Clip content"), clip);
+                let track = Rect::from_center_size(pos2(rect.left() + 14., rect.center().y), vec2(28., 17.));
+                let on = clip == Some(true);
+                ui.painter().rect_filled(track, 9, if on { t.selected_row } else { t.field });
+                ui.painter().circle_filled(track.center() + vec2(if on { 6. } else { -6. }, 0.), 6.5, if on { t.accent } else { t.icon_secondary });
+                ui.painter().text(pos2(rect.left() + 37., rect.center().y), Align2::LEFT_CENTER, tr("Clip content"), regular(11.), t.text);
+                resp.clicked()
+            } else {
+                widgets::checkbox(ui, clip.unwrap_or(false), tr("Clip content"))
+            };
+            if clicked {
                 app.set_props(&ids, json!({"clip": !clip.unwrap_or(false)}));
             }
         });
@@ -270,7 +299,9 @@ fn dimensions(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId], has
     let h_of = |n: &Node| (n.height * 100.0).round() / 100.0;
     let (w, h) = (common(doc, sel, w_of), common(doc, sel, h_of));
     let col = widgets::col_width(ui.available_width());
-    widgets::sublabels(ui, tr("Dimensions"), None);
+    if !app.ui.studio_chrome {
+        widgets::sublabels(ui, tr("Dimensions"), None);
+    }
     row(ui, 32.0, |ui| {
         let e = crate::variable_ui::number_field_mixed(app, ui, &ids, "width", Id::unique("lay_w"), Lead::Text("W"), w, "", col);
         app.field_of(&ids, "width", e, |_, n| w_of(n), |v| json!(v.max(0.0)));
@@ -894,6 +925,7 @@ pub(super) fn grid_tracks_panel(app: &mut FigApp, ui: &mut Ui) -> bool {
                     app.field_run(e, "layout.setTrack", |v| with(if fill { "fill" } else { "fixed" }, Some(v.max(0.0))));
                     let (label, icon) = grid_tracks::sizing_label(track.sizing);
                     let resp = widgets::dropdown(ui, label, col, Some(icon));
+                    let resp = if fill { resp.on_hover_text(tr("Fill (fr)")) } else { resp };
                     grid_tracks::sizing_menu(app, &resp, selection, track.sizing);
                     let remove = if axis == "columns" {
                         trf("Remove column {number}", &[("number", &(i + 1))])

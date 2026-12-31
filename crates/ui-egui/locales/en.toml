@@ -8,6 +8,27 @@
 name = "English"
 
 [ui]
+"Choose grid dimensions" = "Choose grid dimensions"
+"Close grid tracks" = "Close grid tracks"
+"Create grid" = "Create grid"
+"Edit grid tracks" = "Edit grid tracks"
+"File loading stopped unexpectedly." = "File loading stopped unexpectedly."
+"Grid dimensions {size}" = "Grid dimensions {size}"
+"Grid tracks" = "Grid tracks"
+"Install verified updates when I quit Cami" = "Install verified updates when I quit Cami"
+"Move earlier" = "Move earlier"
+"Move later" = "Move later"
+"Open track editor" = "Open track editor"
+"Remove column {number}" = "Remove column {number}"
+"Remove row {number}" = "Remove row {number}"
+"Saving…" = "Saving…"
+"Update verified. Cami will install it when you quit. Save your work as usual." = "Update verified. Cami will install it when you quit. Save your work as usual."
+"Pin tab" = "Pin tab"
+"Unpin tab" = "Unpin tab"
+"Dock inspector" = "Dock inspector"
+"Float inspector" = "Float inspector"
+"Focus mode" = "Focus mode"
+"Customize toolbar" = "Customize toolbar"
 "Project commands" = "Project commands"
 "Suggestions" = "Suggestions"
 "Available commands: npm run build, npm run dev, npm install, clear" = "Available commands: npm run build, npm run dev, npm install, clear"
@@ -27,12 +48,9 @@ name = "English"
 "Build the project before publishing." = "Build the project before publishing."
 "Change destination" = "Change destination"
 "Collaborate" = "Collaborate"
-"Create site" = "Create site"
 "Enter host, user, port and an absolute folder such as /public_html." = "Enter host, user, port and an absolute folder such as /public_html."
 "Existing remote folder" = "Existing remote folder"
-"Exit site mode" = "Exit site mode"
 "File changed outside Cami. Copy your edits before discarding and reloading." = "File changed outside Cami. Copy your edits before discarding and reloading."
-"Filter files" = "Filter files"
 "Find next" = "Find next"
 "Go to line" = "Go to line"
 "Matching remote files will be replaced. Other files remain. An interrupted upload may leave a partial site." = "Matching remote files will be replaced. Other files remain. An interrupted upload may leave a partial site."
@@ -44,7 +62,6 @@ name = "English"
 "SFTP · Use an existing SSH key and a verified host. Build the site before reviewing dist." = "SFTP · Use an existing SSH key and a verified host. Build the site before reviewing dist."
 "SSH port" = "SSH port"
 "SSH user" = "SSH user"
-"Site chat" = "Site chat"
 "Site created" = "Site created"
 "Update from canvas" = "Update from canvas"
 "Updated files" = "Updated files"
@@ -2642,23 +2659,16 @@ name = "English"
 
 "Writing the file to disk." = "Writing the file to disk."
 
-"List local folder" = "List local folder"
 
-"Remember local folder" = "Remember local folder"
 
-"Forget local folder" = "Forget local folder"
 
-"Create local folder" = "Create local folder"
 
-"Add sample data with AI" = "Add sample data with AI"
 
 "Allow font downloads" = "Allow font downloads"
 
 "Apply font" = "Apply font"
 
-"Ask AI about project" = "Ask AI about project"
 
-"Ask the agent to improve this project" = "Ask the agent to improve this project"
 
 "Build project" = "Build project"
 
@@ -2672,13 +2682,10 @@ name = "English"
 
 "Compare design flows" = "Compare design flows"
 
-"Compare project design flows" = "Compare project design flows"
 
 "Create a React and TypeScript project from the current page. You choose where its folder is saved." = "Create a React and TypeScript project from the current page. You choose where its folder is saved."
 
-"Create code project" = "Create code project"
 
-"Create code project folder" = "Create code project folder"
 
 "Create project folder" = "Create project folder"
 
@@ -2686,9 +2693,7 @@ name = "English"
 
 "Create text file" = "Create text file"
 
-"Dependencies are downloaded only when you choose Install dependencies and preview. Preview opens in your browser on this computer." = "Dependencies are downloaded only when you choose Install dependencies and preview. Preview opens in your browser on this computer."
 
-"Describe the code change…" = "Describe the code change…"
 
 "Describe the image to generate…" = "Describe the image to generate…"
 
@@ -2706,7 +2711,6 @@ name = "English"
 
 "Generate image with AI" = "Generate image with AI"
 
-"Generate image with AI…" = "Generate image with AI…"
 
 "Google Fonts" = "Google Fonts"
 
@@ -2714,11 +2718,9 @@ name = "English"
 
 "Icons and fonts" = "Icons and fonts"
 
-"Icons and fonts…" = "Icons and fonts…"
 
 "Install dependencies and preview" = "Install dependencies and preview"
 
-"List code project files" = "List code project files"
 
 "Local preview stopped." = "Local preview stopped."
 
@@ -2728,37 +2730,29 @@ name = "English"
 
 "Open project…" = "Open project…"
 
-"Organize layers with AI" = "Organize layers with AI"
 
 "Preview did not become ready. Check the project output." = "Preview did not become ready. Check the project output."
 
 "Preview locally" = "Preview locally"
 
-"Preview output" = "Preview output"
 
-"Project files" = "Project files"
 
 "Project folder name" = "Project folder name"
 
-"Project output" = "Project output"
 
 "Project status" = "Project status"
 
-"Read code project file" = "Read code project file"
 
 "Refresh files" = "Refresh files"
 
 "Reload from disk" = "Reload from disk"
 
-"Rename layers with AI" = "Rename layers with AI"
 
 "Save code file" = "Save code file"
 
-"Save or discard your code changes before asking the agent to edit this file." = "Save or discard your code changes before asking the agent to edit this file."
 
 "Save or discard your code changes before opening another file." = "Save or discard your code changes before opening another file."
 
-"Search font catalogue" = "Search font catalogue"
 
 "Search font families…" = "Search font families…"
 
@@ -2772,7 +2766,6 @@ name = "English"
 
 "The preview worker stopped unexpectedly." = "The preview worker stopped unexpectedly."
 
-"Write code project file" = "Write code project file"
 
 "Save or discard your code changes before closing Cami." = "Save or discard your code changes before closing Cami."
 

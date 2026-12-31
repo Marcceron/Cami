@@ -45,7 +45,8 @@ fn a_file_tabs_copy_file_id_names_that_file_for_an_agent() {
     u.app.services = Box::new(Clipboard(copied.clone()));
     let behind = u.app.session.docs[0].uid;
     // The first file's tab, behind the one in front; in a single window too (no Open in new window).
-    click(&mut u, pos2(100.0, 20.0), PointerButton::Secondary);
+    let tab = u.app.ui.tab_hits[0].2.center();
+    click(&mut u, tab, PointerButton::Secondary);
     assert!(find(&mut u, "Open in new window").is_none(), "one window: the tab can't move out");
     let item = find(&mut u, "Copy file ID").expect("the tab's menu offers Copy file ID");
     click(&mut u, item, PointerButton::Primary);
@@ -79,7 +80,15 @@ fn the_keyboard_opens_a_focused_tabs_menu_and_copies_its_file_id() {
     let (tab, node) = tree
         .nodes
         .iter()
-        .find(|(_, n)| n.role() == Role::Tab && n.bounds().is_some_and(|b| b.x0 < 100.0 && 100.0 < b.x1 && b.y0 < 20.0 && 20.0 < b.y1))
+        .find(|(_, n)| {
+            n.role() == Role::Tab
+                && n.bounds().is_some_and(|b| {
+                    b.x0 < f64::from(u.app.ui.tab_hits[0].2.center().x)
+                        && f64::from(u.app.ui.tab_hits[0].2.center().x) < b.x1
+                        && b.y0 < 20.0
+                        && 20.0 < b.y1
+                })
+        })
         .expect("the first file's tab");
     let below = node.bounds().unwrap().y1 as f32;
     u.frame(vec![Event::AccessKitActionRequest(ActionRequest { action: Action::Focus, target_tree: TreeId::ROOT, target_node: *tab, data: None })]);

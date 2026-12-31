@@ -199,8 +199,8 @@ fn arrows_and_enter_pick_a_toolbar_tool() {
     f6(&mut u, true);
     f6(&mut u, true);
     assert_eq!((region(&u), name(&u)), (Region::Toolbar, "Move".to_string()));
-    // Move, its flyout button, Frame, its flyout button, Rectangle.
-    for _ in 0..4 {
+    // Move, its flyout button, Frame, its flyout button, Text, its flyout button, Rectangle.
+    for _ in 0..6 {
         press(&mut u, Key::ArrowRight, Modifiers::NONE);
     }
     assert_eq!(name(&u), "Rectangle");
@@ -226,8 +226,17 @@ fn escape_returns_to_the_canvas_where_shortcuts_and_tab_work_again() {
     press(&mut u, Key::Escape, Modifiers::NONE);
     assert_eq!((region(&u), name(&u)), (Region::Canvas, "Canvas".to_string()));
     assert_eq!(u.app.session.selection(), vec![a], "leaving the toolbar doesn't deselect");
-    // Tab on the canvas selects the next layer and keeps the keyboard there.
+    // Focus mode leaves the selection and keyboard on the canvas.
+    let before = u.app.canvas.rect;
     press(&mut u, Key::Tab, Modifiers::NONE);
+    u.frame(vec![]);
+    assert!(u.app.canvas.rect.width() > before.width());
+    assert_eq!(u.app.session.selection(), vec![a]);
+    assert_eq!(region(&u), Region::Canvas);
+    press(&mut u, Key::Tab, Modifiers::NONE);
+    u.frame(vec![]);
+    assert_eq!(u.app.canvas.rect, before);
+    press(&mut u, Key::N, Modifiers { alt: true, ctrl: true, ..Default::default() });
     assert_eq!(u.app.session.selection(), vec![b]);
     assert_eq!((region(&u), name(&u)), (Region::Canvas, "Canvas".to_string()), "Tab on the focused canvas keeps focus there");
     press(&mut u, Key::R, Modifiers::NONE);
@@ -245,18 +254,18 @@ fn a_bare_tab_with_nothing_focused_selects_no_layer_and_moves_focus_into_the_win
 }
 
 #[test]
-fn tab_after_a_click_on_the_canvas_selects_the_next_layer_also_after_escape() {
+fn next_sibling_after_a_click_on_the_canvas_selects_the_next_layer_also_after_escape() {
     let (mut u, a, b) = setup();
     nothing_focused(&mut u);
     let at = u.app.to_screen(20.0, 15.0);
     click(&mut u, at);
     assert_eq!((name(&u), u.app.session.selection()), ("Canvas".to_string(), vec![a]));
-    press(&mut u, Key::Tab, Modifiers::NONE);
+    press(&mut u, Key::N, Modifiers { ctrl: true, alt: true, ..Default::default() });
     assert_eq!((name(&u), u.app.session.selection()), ("Canvas".to_string(), vec![b]));
     press(&mut u, Key::Escape, Modifiers::NONE);
     u.frame(vec![]);
     assert!(u.app.session.selection().is_empty());
-    press(&mut u, Key::Tab, Modifiers::NONE);
+    press(&mut u, Key::N, Modifiers { ctrl: true, alt: true, ..Default::default() });
     assert_eq!((name(&u), u.app.session.selection().len()), ("Canvas".to_string(), 1));
 }
 
@@ -404,8 +413,8 @@ fn a_tool_flyout_opened_from_the_keyboard_picks_a_tool() {
     let (mut u, ..) = setup();
     f6(&mut u, true);
     f6(&mut u, true);
-    // Move, its flyout button, Frame, its flyout button, Rectangle, the shape tools' button.
-    for _ in 0..5 {
+    // Move, its flyout button, Frame, its flyout button, Text, its flyout button, Rectangle, the shape tools' button.
+    for _ in 0..7 {
         press(&mut u, Key::ArrowRight, Modifiers::NONE);
     }
     assert_eq!(name(&u), "Shape tools");
@@ -509,6 +518,8 @@ fn the_custom_panel_edges_never_enter_the_keyboard_or_focus_order() {
     let (mut u, _, _) = setup();
     let (left, right) = (egui::Id::unique(("panel_edge", "left")), egui::Id::unique(("panel_edge", "right")));
     // The Pages list's edge has the same contract as the side panels' edges.
+    u.app.ui.pages_open = true;
+    u.frame(vec![]);
     let pages = egui::Id::unique("pages_edge");
     for f in [left, right, pages] {
         let focusable = u.ctx.viewport(|v| v.prev_pass.widgets.get(f).map(|w| w.sense.is_focusable()));

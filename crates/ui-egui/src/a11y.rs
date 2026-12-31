@@ -351,7 +351,7 @@ fn keys(app: &mut FigApp, ctx: &Context) {
         nav.keyboard = false;
         nav.opener = None;
         nav.refocus = 0;
-        if ctx.layer_id_at(p).is_none_or(|l| l == LayerId::background())
+        if ctx.layer_id_at(p).is_none_or(|l| l.order == Order::Background)
             && let Some(r) = nav.region_at(p)
         {
             nav.region = r;
@@ -360,7 +360,7 @@ fn keys(app: &mut FigApp, ctx: &Context) {
     let focused = ctx.memory(|m| m.focused());
     let at_end = app.ui.nav.focus_at_end.take();
     let widget = focused.and_then(|id| last_widget(ctx, id));
-    let on_background = widget.is_none_or(|w| w.layer_id == LayerId::background());
+    let on_background = widget.is_none_or(|w| w.layer_id.order == Order::Background);
     // The control with the keyboard decides the region (a click into a field, a Tab in a panel);
     // a press elsewhere takes the keyboard from it later this frame.
     if let Some(w) = widget.filter(|_| on_background && press.is_none())
@@ -484,7 +484,7 @@ fn keys(app: &mut FigApp, ctx: &Context) {
 /// menu, in a layer of its own, gives the focus back between frames too.
 fn tabbed(nav: &mut Nav, ctx: &Context, at_end: Option<Option<Id>>, focused: Option<Id>) {
     let (Some(before), Some(id)) = (at_end, focused) else { return };
-    let from_region = before.is_none_or(|b| last_widget(ctx, b).is_some_and(|w| w.layer_id == LayerId::background()));
+    let from_region = before.is_none_or(|b| last_widget(ctx, b).is_some_and(|w| w.layer_id.order == Order::Background));
     if before == focused || !from_region || nav.last.canvas == focused {
         return;
     }
@@ -598,7 +598,7 @@ fn focus_canvas(app: &mut FigApp, ctx: &Context) {
         return;
     }
     app.ui.nav.wants_canvas = false;
-    if !ctx.text_edit_focused() && layer.flatten().is_none_or(|l| l == LayerId::background()) {
+    if !ctx.text_edit_focused() && layer.flatten().is_none_or(|l| l.order == Order::Background) {
         ctx.memory_mut(|m| m.request_focus(canvas));
         canvas_keys(ctx, canvas);
         ctx.request_repaint();
@@ -744,6 +744,7 @@ fn focusables(ctx: &Context, nav: &Nav, region: Region) -> Vec<(Id, Rect)> {
         v.prev_pass
             .widgets
             .get_layer(LayerId::background())
+            .chain(v.prev_pass.widgets.get_layer(crate::tabs::floating_layer()))
             .filter(|w| {
                 w.enabled
                     && w.sense.is_focusable()
@@ -791,7 +792,7 @@ fn popups(app: &mut FigApp, ctx: &Context, focused: Option<Id>, widget: Option<e
     if !nav.keyboard {
         return;
     }
-    let Some(f) = focused.filter(|_| widget.is_some_and(|w| w.layer_id == LayerId::background())) else { return };
+    let Some(f) = focused.filter(|_| widget.is_some_and(|w| w.layer_id.order == Order::Background)) else { return };
     let layer = match nav.last.popup {
         Some((opener, area)) if opener == f => LayerId::new(Order::Foreground, area),
         _ => {
@@ -907,6 +908,13 @@ pub fn button(resp: &Response, tip: &str) {
 }
 
 /// A button named by `label` as it is: no key is split off (a file name may hold two spaces).
+pub(crate) fn property_button(resp: &Response, label: &str, name: &str) {
+    node(resp, label, |n| {
+        n.set_role(Role::Button);
+        n.set_value(name);
+    });
+}
+
 pub fn named_button(resp: &Response, label: &str) {
     node(resp, label, |n| n.set_role(Role::Button));
 }

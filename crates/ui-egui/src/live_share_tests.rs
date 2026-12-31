@@ -160,8 +160,8 @@ fn harness() -> (Harness, Shared) {
 
 /// Open the Share popover.
 fn open(h: &mut Harness) -> Vec<Shape> {
-    let shapes = h.frames(1);
-    h.click(text_center(&shapes, "Share"));
+    h.frames(1);
+    h.click(h.share_button());
     h.frames(2)
 }
 

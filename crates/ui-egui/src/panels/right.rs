@@ -149,57 +149,17 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
         crate::motion::inspector::panel(app, ui, ui.max_rect(), &t);
         return;
     }
-    // The panel's edge, drawn here: the frame has no stroke (a stroke counts as margin and would
-    // take 1 pt off each side of the panel (240 pt by default)).
-    let edge = ui.max_rect();
-    app.ui.right_panel_rect = Some(edge);
-    // On the side facing the canvas (its right in a mirrored window).
-    let x = if app.ui.mirrored { edge.max.x } else { edge.min.x };
-    ui.painter().vline(x, edge.y_range(), Stroke::new(1.0, t.border));
+    // The docked panel already reserves and paints a one-point separator.
+    app.ui.right_panel_rect = Some(ui.max_rect());
     let w = ui.available_width();
-    // Top bar: people (you and the others in a live session), present, share.
-    let (top, _) = ui.allocate_exact_size(vec2(w, 48.0), Sense::hover());
-    // As wide as its label needs (longer in some languages).
-    let label = ui.painter().layout_no_wrap(tr("Share").to_string(), semibold(11.5), t.accent_on);
-    let sw = (label.size().x + 24.0).max(56.0);
-    let share = Rect::from_min_size(pos2(top.max.x - 14.0 - sw, top.center().y - 16.0), vec2(sw, 32.0));
-    let sresp = ui.interact(share, ui.scope_id().with("share"), Sense::click()).tip(tr("Share: live session, export"));
-    ui.painter().rect_filled(share, CornerRadius::same(6), if sresp.hovered() { t.accent_hover } else { t.accent });
-    ui.painter().galley(share.center() - label.size() / 2.0, label, t.accent_on);
-    crate::live::share_popover(app, &sresp);
-    // Play presents; its chevron opens the play menu (present, or preview in a pane).
-    let play = Rect::from_min_size(pos2(share.min.x - 50.0, top.center().y - 14.0), vec2(42.0, 28.0));
-    let (tri_r, chev_r) =
-        (Rect::from_min_max(play.min, pos2(play.max.x - 16.0, play.max.y)), Rect::from_min_max(pos2(play.max.x - 16.0, play.min.y), play.max));
-    let present_keys = crate::toolbar::pretty_shortcut(crate::shortcuts::shortcut("proto.present").unwrap_or(""));
-    let presp = ui.interact(tri_r, ui.scope_id().with("play"), Sense::click()).tip(format!("{}  {present_keys}", tr("Present")));
-    let mresp = ui.interact(chev_r, ui.scope_id().with("play_menu"), Sense::click()).tip(tr("Present or preview"));
-    if presp.hovered() || mresp.hovered() {
-        ui.painter().rect_filled(play, CornerRadius::same(5), t.hover);
+    if !app.ui.studio_chrome {
+        let (top, _) = ui.allocate_exact_size(vec2(w, 48.0), Sense::hover());
+        top_actions(app, ui, top);
     }
-    let tri = Rect::from_center_size(play.center() - vec2(7.0, 0.0), vec2(16.0, 16.0));
-    let c = tri.center();
-    ui.painter().add(egui::Shape::closed_line(vec![c + vec2(-5.0, -7.0), c + vec2(7.0, 0.0), c + vec2(-5.0, 7.0)], Stroke::new(1.4, t.icon)));
-    icons::paint(ui.painter(), Rect::from_center_size(play.center() + vec2(12.0, 0.0), vec2(10.0, 10.0)), Icon::Chevron, t.icon_secondary);
-    crate::live::people_bar(app, ui, Rect::from_min_max(pos2(top.min.x + 12.0, top.min.y), pos2(play.min.x - 6.0, top.max.y)));
-    if presp.clicked() {
-        app.run("proto.present", json!({}));
-    }
-    menu_popup(&mresp).width(200.0).show(|ui| {
-        if menu_item(ui, tr("Present"), &present_keys) {
-            app.run("proto.present", json!({}));
-            ui.close();
-        }
-        let (label, cmd) = if app.ui.preview.is_some() { (tr("Close preview"), "proto.closePreview") } else { (tr("Preview"), "proto.preview") };
-        if menu_item(ui, label, "") {
-            app.run(cmd, json!({}));
-            ui.close();
-        }
-    });
     // Tabs row.
-    let (tabs, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
-    ui.painter().line_segment([tabs.left_top(), tabs.right_top()], Stroke::new(1.0, t.border));
-    let mut x = tabs.min.x + 8.0;
+    let (tabs, _) = ui.allocate_exact_size(vec2(w, if app.ui.studio_chrome { 50. } else { 40. }), Sense::hover());
+    ui.painter().line_segment([tabs.left_top(), tabs.right_top()], Stroke::new(1.0, t.sidebar_divider()));
+    let mut x = tabs.min.x + 14.0;
     for (tab, label) in [(RightTab::Design, tr("Design")), (RightTab::Prototype, tr("Prototype"))] {
         let galley = ui.painter().layout_no_wrap(label.into(), semibold(11.0), t.text);
         let r = Rect::from_min_size(pos2(x, tabs.center().y - 12.0), vec2(galley.size().x + 16.0, 24.0));
@@ -268,7 +228,7 @@ pub fn right_panel(app: &mut FigApp, ui: &mut Ui) {
             }
         }
     });
-    ui.painter().line_segment([tabs.left_bottom(), tabs.right_bottom()], Stroke::new(1.0, t.border));
+    ui.painter().hline(tabs.left() + 12. ..=tabs.right() - 12., tabs.bottom(), Stroke::new(1.0, t.sidebar_divider()));
     if app.ui.right_tab == RightTab::Design
         && !matches!(app.session.tool.tool, figcraft_engine::ToolId::Frame | figcraft_engine::ToolId::Comment)
         && crate::layout_panel::grid_tracks_panel(app, ui)
@@ -335,7 +295,9 @@ fn design(app: &mut FigApp, ui: &mut Ui) {
     }
     crate::selection_cache::show(&shown, &sel);
     header(app, ui, &shown, &sel);
-    widgets::separator(ui);
+    if !app.ui.studio_chrome {
+        widgets::separator(ui);
+    }
     if crate::mind_outline::section(app, ui, &shown, &sel) {
         widgets::separator(ui);
     }
@@ -470,7 +432,7 @@ fn page_section(app: &mut FigApp, ui: &mut Ui, doc: &Document) {
     let vars = doc.variables.variables.iter().filter(|v| !figcraft_engine::library::is_remote_variable(doc, &v.id)).count();
     widgets::section_header(ui, tr("Local variables"), &[], vars == 0);
     row(ui, 32.0, |ui| {
-        let r = widgets::dropdown(ui, &trf("Open variables ({count})", &[("count", &vars)]), 200.0, Some(Icon::Styles));
+        let r = widgets::dropdown(ui, &trf("Open variables ({count})", &[("count", &vars)]), 200.0, Some(Icon::Variable));
         if r.clicked() {
             app.ui.preferences = false;
             app.ui.palette = None;
@@ -523,7 +485,7 @@ fn header_label(doc: &Document, sel: &[NodeId], named: Option<(&Node, Icon)>) ->
 
 /// Draw the selection header: type name (or Mixed), frame/group conversion, orientation
 /// swap and frame presets, component/mask/boolean quick actions, and instance details.
-fn header(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
+fn header(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &[NodeId]) {
     let t = Tokens::get(ui.ctx());
     let named = named_component(doc, sel);
     let label = header_label(doc, sel, named);
@@ -541,7 +503,7 @@ fn header(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
         }
     };
     let w = ui.available_width();
-    let (r, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(vec2(w, if app.ui.studio_chrome { 50. } else { 40. }), Sense::hover());
     // Laid out left to right, then mirrored inside the header in a right-to-left window.
     let rtl = widgets::rtl(ui);
     let flip = |rect: Rect| widgets::flip_rect(rtl, r, rect);
@@ -589,25 +551,54 @@ fn header(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
     if is_group {
         menu_popup(&resp).width(180.0).show(|ui| kind_items(app, ui, false));
     }
+    let quick = !app.ui.studio_chrome || !is_frame || ui.rect_contains_pointer(r) || app.ui.nav.keyboard || egui::Popup::is_any_open(ui.ctx());
+    if app.ui.studio_chrome {
+        let pv = position_values(ui.ctx(), doc, sel);
+        let on = pv.parent_al && pv.absolute == Some(true);
+        let enabled = pv.parent_al && !in_instance(ui.ctx(), doc, sel).nested && app.session.ds().is_ok_and(|d| d.vector_edit.is_none());
+        let pin = flip(Rect::from_center_size(pos2(r.right() - 24., r.center().y), egui::Vec2::splat(26.)));
+        let label = if on { tr("Use auto layout") } else { tr("Ignore auto layout (absolute position)") };
+        let p = ui.interact(pin, Id::unique("absolute_position_pin"), if enabled { Sense::click() } else { Sense::hover() }).tip(label);
+        if enabled {
+            a11y::toggle(&p, label, on);
+        }
+        let bg = if on {
+            t.selected_row
+        } else if enabled && p.hovered() {
+            t.hover
+        } else {
+            t.field
+        };
+        ui.painter().rect_filled(pin, 10, bg);
+        let color = if on { if t.dark { t.accent } else { t.accent_text } } else { t.icon_secondary };
+        if !icons::phosphor::symbol(ui.painter(), pin.shrink(4.), '\u{e3e2}', color, on) {
+            icons::paint(ui.painter(), pin.shrink(4.), Icon::AbsolutePosition, color);
+        }
+        if enabled && p.clicked() {
+            app.set_props(sel, json!({"absolute": !on}));
+        }
+    }
     if is_frame {
-        let sr_ltr = Rect::from_min_size(pos2(lr_ltr.max.x + 2.0, r.center().y - 12.0), vec2(24.0, 24.0));
-        let sr = flip(sr_ltr);
-        let sresp = ui.interact(sr, ui.scope_id().with("swap_orient"), Sense::click()).tip(tr("Swap orientation"));
-        if sresp.hovered() {
-            ui.painter().rect_filled(sr, CornerRadius::same(5), t.hover);
-        }
-        icons::paint(ui.painter(), crate::widgets::icon_glyph_rect(sr), Icon::Rotate, t.icon);
-        if sresp.clicked() {
-            app.run("frame.swapOrientation", json!({"ids": sel}));
-        }
-        let fit_ltr = sr_ltr.translate(vec2(26.0, 0.0));
-        let fit_r = flip(fit_ltr);
-        let fit_tip = crate::shortcuts::tip(tr("Fit to contents"), "object.resizeToFit");
-        if widgets::icon_button_at(ui, ui.scope_id().with("frame_fit_contents"), fit_r, Icon::FitContents, fit_tip) {
-            app.run("object.resizeToFit", json!({"ids": sel}));
-        }
-        if figcraft_engine::devinspect::has_status(doc, sel[0]) {
-            crate::section_panel::status_icon(app, ui, doc, sel, flip(fit_ltr.translate(vec2(26.0, 0.0))));
+        if quick {
+            let sr_ltr = Rect::from_min_size(pos2(lr_ltr.max.x + 2.0, r.center().y - 12.0), vec2(24.0, 24.0));
+            let sr = flip(sr_ltr);
+            let sresp = ui.interact(sr, ui.scope_id().with("swap_orient"), Sense::click()).tip(tr("Swap orientation"));
+            if sresp.hovered() {
+                ui.painter().rect_filled(sr, CornerRadius::same(5), t.hover);
+            }
+            icons::paint(ui.painter(), crate::widgets::icon_glyph_rect(sr), Icon::Rotate, t.icon);
+            if sresp.clicked() {
+                app.run("frame.swapOrientation", json!({"ids": sel}));
+            }
+            let fit_ltr = sr_ltr.translate(vec2(26.0, 0.0));
+            let fit_r = flip(fit_ltr);
+            let fit_tip = crate::shortcuts::tip(tr("Fit to contents"), "object.resizeToFit");
+            if widgets::icon_button_at(ui, ui.scope_id().with("frame_fit_contents"), fit_r, Icon::FitContents, fit_tip) {
+                app.run("object.resizeToFit", json!({"ids": sel}));
+            }
+            if figcraft_engine::devinspect::has_status(doc, sel[0]) {
+                crate::section_panel::status_icon(app, ui, doc, sel, flip(fit_ltr.translate(vec2(26.0, 0.0))));
+            }
         }
         let ids: Vec<NodeId> = sel.to_vec();
         menu_popup(&resp).width(260.0).show(|ui| {
@@ -628,106 +619,115 @@ fn header(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId]) {
             });
         });
     }
-    // Quick actions on the right.
-    let mut x = r.max.x - 8.0;
-    let (mask_label, mask_cmd) = mask_action(doc, sel);
-    let actions = [
-        (Icon::Component, tr("Create component"), "component.create"),
-        (Icon::Mask, mask_label, mask_cmd),
-        (Icon::Union, tr("Boolean groups"), "bool.union"),
-    ];
-    // Layers in boolean groups, or one boolean group: the operation they use (checked in the menu).
-    let current = figcraft_engine::booleans::shown_op(doc, sel);
-    // A component or component set already selected has nothing to create (#892).
-    let can_create = figcraft_engine::cmd::component::can_create(doc, sel);
-    for (icon, label, cmd) in actions.into_iter().rev().filter(|a| a.2 != "component.create" || can_create) {
-        // With several layers the component button is a dropdown: a small chevron sits beside its icon.
-        let dropdown = cmd == "component.create" && sel.len() > 1;
-        let bw = if dropdown { 34.0 } else { 24.0 };
-        let br = flip(Rect::from_min_size(pos2(x - bw, r.center().y - 12.0), vec2(bw, 24.0)));
-        // The release mask label already names its key (see `mask_action`).
-        let tip = if matches!(cmd, "bool.union" | "object.releaseMask") { label } else { crate::shortcuts::tip(label, cmd) };
-        let bresp = ui.interact(br, ui.scope_id().with(("qa", cmd)), Sense::click()).tip(tip);
-        quick_action_state(ui, &bresp, cmd, tip);
-        // The boolean button shows the operation in use.
-        let icon = match (cmd, current) {
-            ("bool.union", Some(op)) => crate::layers::op_icon(op),
-            _ => icon,
-        };
-        icons::paint(ui.painter(), crate::widgets::icon_glyph_rect(br), icon, t.icon);
-        if dropdown {
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(br.max.x - 6.0, br.center().y), vec2(8.0, 8.0)), Icon::Chevron, t.icon_secondary);
-        }
-        if cmd == "bool.union" {
-            menu_popup(&bresp).width(180.0).show(|ui| {
-                for (op, c) in [
-                    (BoolOp::Union, "bool.union"),
-                    (BoolOp::Subtract, "bool.subtract"),
-                    (BoolOp::Intersect, "bool.intersect"),
-                    (BoolOp::Exclude, "bool.exclude"),
-                ] {
-                    // Each entry leads with its operation's icon (the result it previews).
-                    let key = crate::shortcuts::shortcut(c).unwrap_or("");
-                    let icon = crate::layers::op_icon(op);
-                    let picked = menu_icon_item(ui, Some(icon), current.map(|cur| cur == op), tr(op.label()), key);
-                    if picked {
-                        app.run(c, json!({}));
-                        ui.close();
-                    }
-                }
-                // Several layers: the top one can cut each of the others on its own (#3046).
-                if sel.len() > 1 {
-                    for (op, c, english) in [
-                        (BoolOp::Subtract, "bool.subtractEach", "Subtract top layer from each"),
-                        (BoolOp::Intersect, "bool.intersectEach", "Intersect each with top layer"),
+    {
+        // Keep quick actions in the keyboard and accessibility trees even when the pointer is away.
+        let mut x = r.max.x - if app.ui.studio_chrome { 40. } else { 8. };
+        let (mask_label, mask_cmd) = mask_action(doc, sel);
+        let actions = [
+            (Icon::Component, tr("Create component"), "component.create"),
+            (Icon::Mask, mask_label, mask_cmd),
+            (Icon::Union, tr("Boolean groups"), "bool.union"),
+        ];
+        // Layers in boolean groups, or one boolean group: the operation they use (checked in the menu).
+        let current = figcraft_engine::booleans::shown_op(doc, sel);
+        // A component or component set already selected has nothing to create (#892).
+        let can_create = figcraft_engine::cmd::component::can_create(doc, sel);
+        for (icon, label, cmd) in actions.into_iter().rev().filter(|a| a.2 != "component.create" || can_create) {
+            // With several layers the component button is a dropdown: a small chevron sits beside its icon.
+            let dropdown = cmd == "component.create" && sel.len() > 1;
+            let bw = if dropdown { 34.0 } else { 24.0 };
+            let br = flip(Rect::from_min_size(pos2(x - bw, r.center().y - 12.0), vec2(bw, 24.0)));
+            // The release mask label already names its key (see `mask_action`).
+            let tip = if matches!(cmd, "bool.union" | "object.releaseMask") { label } else { crate::shortcuts::tip(label, cmd) };
+            let bresp = ui.interact(br, ui.scope_id().with(("qa", cmd)), Sense::click()).tip(tip);
+            quick_action_state(ui, &bresp, cmd, tip);
+            // The boolean button shows the operation in use.
+            let icon = match (cmd, current) {
+                ("bool.union", Some(op)) => crate::layers::op_icon(op),
+                _ => icon,
+            };
+            if quick || bresp.has_focus() {
+                icons::paint(ui.painter(), crate::widgets::icon_glyph_rect(br), icon, t.icon);
+            }
+            if dropdown {
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(pos2(br.max.x - 6.0, br.center().y), vec2(8.0, 8.0)),
+                    Icon::Chevron,
+                    t.icon_secondary,
+                );
+            }
+            if cmd == "bool.union" {
+                menu_popup(&bresp).width(180.0).show(|ui| {
+                    for (op, c) in [
+                        (BoolOp::Union, "bool.union"),
+                        (BoolOp::Subtract, "bool.subtract"),
+                        (BoolOp::Intersect, "bool.intersect"),
+                        (BoolOp::Exclude, "bool.exclude"),
                     ] {
-                        let label = crate::i18n::command(c, english);
-                        if menu_icon_item(ui, Some(crate::layers::op_icon(op)), None, &label, "") {
+                        // Each entry leads with its operation's icon (the result it previews).
+                        let key = crate::shortcuts::shortcut(c).unwrap_or("");
+                        let icon = crate::layers::op_icon(op);
+                        let picked = menu_icon_item(ui, Some(icon), current.map(|cur| cur == op), tr(op.label()), key);
+                        if picked {
                             app.run(c, json!({}));
                             ui.close();
                         }
                     }
-                }
-                let key = crate::shortcuts::shortcut("vector.flatten").unwrap_or("");
-                let flatten = menu_icon_item(ui, None, None, tr("Flatten"), key);
-                if flatten {
-                    app.run("vector.flatten", json!({}));
-                    ui.close();
-                }
-            });
-        } else if cmd == "component.create" && sel.len() > 1 {
-            // Several layers: the button opens a menu, as Figma's does (#2088). One layer keeps the plain click.
-            let create = crate::i18n::command("component.create", "Create component");
-            let multiple = crate::i18n::command("component.createMultiple", "Create multiple components");
-            let set = crate::i18n::command("component.createSet", "Create component set");
-            // Like the layers menu, leave out what the selection can't use.
-            let can_set = figcraft_engine::cmd::component::can_create_set(doc, sel);
-            let mut entries = vec![("component.create", &create)];
-            // One component per layer: left out when one of them already is a component (#892).
-            if figcraft_engine::cmd::component::can_create_multiple(doc, sel) {
-                entries.push(("component.createMultiple", &multiple));
-            }
-            if can_set {
-                entries.push(("component.createSet", &set));
-            }
-            // Wide enough for the longest translated label (the rows grow with it, the menu never clips).
-            let widest = entries
-                .iter()
-                .map(|(_, l)| ui.painter().layout_no_wrap(l.to_string(), regular(11.5), Color32::PLACEHOLDER).size().x)
-                .fold(0.0f32, f32::max);
-            menu_popup(&bresp).width(menu::menu_row_width(widest, 0.0).ceil().max(160.0)).show(|ui| {
-                for (c, label) in &entries {
-                    let key = crate::shortcuts::shortcut(c).unwrap_or("");
-                    if menu_item(ui, label, key) {
-                        app.run(c, json!({}));
+                    // Several layers: the top one can cut each of the others on its own (#3046).
+                    if sel.len() > 1 {
+                        for (op, c, english) in [
+                            (BoolOp::Subtract, "bool.subtractEach", "Subtract top layer from each"),
+                            (BoolOp::Intersect, "bool.intersectEach", "Intersect each with top layer"),
+                        ] {
+                            let label = crate::i18n::command(c, english);
+                            if menu_icon_item(ui, Some(crate::layers::op_icon(op)), None, &label, "") {
+                                app.run(c, json!({}));
+                                ui.close();
+                            }
+                        }
+                    }
+                    let key = crate::shortcuts::shortcut("vector.flatten").unwrap_or("");
+                    let flatten = menu_icon_item(ui, None, None, tr("Flatten"), key);
+                    if flatten {
+                        app.run("vector.flatten", json!({}));
                         ui.close();
                     }
+                });
+            } else if cmd == "component.create" && sel.len() > 1 {
+                // Several layers: the button opens a menu, as Figma's does (#2088). One layer keeps the plain click.
+                let create = crate::i18n::command("component.create", "Create component");
+                let multiple = crate::i18n::command("component.createMultiple", "Create multiple components");
+                let set = crate::i18n::command("component.createSet", "Create component set");
+                // Like the layers menu, leave out what the selection can't use.
+                let can_set = figcraft_engine::cmd::component::can_create_set(doc, sel);
+                let mut entries = vec![("component.create", &create)];
+                // One component per layer: left out when one of them already is a component (#892).
+                if figcraft_engine::cmd::component::can_create_multiple(doc, sel) {
+                    entries.push(("component.createMultiple", &multiple));
                 }
-            });
-        } else if bresp.clicked() {
-            app.run(cmd, json!({}));
+                if can_set {
+                    entries.push(("component.createSet", &set));
+                }
+                // Wide enough for the longest translated label (the rows grow with it, the menu never clips).
+                let widest = entries
+                    .iter()
+                    .map(|(_, l)| ui.painter().layout_no_wrap(l.to_string(), regular(11.5), Color32::PLACEHOLDER).size().x)
+                    .fold(0.0f32, f32::max);
+                menu_popup(&bresp).width(menu::menu_row_width(widest, 0.0).ceil().max(160.0)).show(|ui| {
+                    for (c, label) in &entries {
+                        let key = crate::shortcuts::shortcut(c).unwrap_or("");
+                        if menu_item(ui, label, key) {
+                            app.run(c, json!({}));
+                            ui.close();
+                        }
+                    }
+                });
+            } else if bresp.clicked() {
+                app.run(cmd, json!({}));
+            }
+            x -= bw + 2.0;
         }
-        x -= bw + 2.0;
     }
     crate::component_panel::instance_section(app, ui, doc, sel);
 }
@@ -782,7 +782,9 @@ pub(crate) fn in_instance(ctx: &egui::Context, doc: &Arc<Document>, sel: &[NodeI
 /// The Position section: its values from `doc`, what doesn't change with where the layers are from
 /// `shown` (the panel's document, see `design`).
 fn position(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, shown: &Arc<Document>, sel: &[NodeId]) {
-    widgets::section_header(ui, tr("Position"), &[], false);
+    if !app.ui.studio_chrome && widgets::inspector_header(app, ui, "position", tr("Position"), &[], false).2 {
+        return;
+    }
     // Layers inside an instance take their place and constraints from the main component.
     let nested = in_instance(ui.ctx(), shown, sel).nested;
     ui.add_enabled_ui(!nested, |ui| position_fields(app, ui, doc, sel))
@@ -863,12 +865,12 @@ pub(crate) fn tidy_available(ctx: &egui::Context, doc: &Arc<Document>, sel: &[No
 fn position_fields(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &[NodeId]) {
     let pv = position_values(ui.ctx(), doc, sel);
     let col = widgets::col_width(ui.available_width());
-    align_row(app, ui, AlignTarget::Layers(sel), pv.can_align, pv.align_blocked, col);
-    position_row(app, ui, sel, &pv, col);
-    rotation_row(app, ui, sel, pv.rot, col);
     if pv.in_frame {
         constraints_row(app, ui, sel, pv.constraints);
     }
+    align_row(app, ui, AlignTarget::Layers(sel), pv.can_align, pv.align_blocked, col);
+    position_row(app, ui, sel, &pv, col);
+    rotation_row(app, ui, sel, pv.rot, col);
 }
 
 /// What the alignment row acts on.
@@ -889,7 +891,9 @@ pub fn align_row(app: &mut FigApp, ui: &mut Ui, target: AlignTarget, can_align: 
     };
     // Points take the commands with no ids: they act on the selected points.
     let params = || if points { json!({}) } else { json!({"ids": ids}) };
-    widgets::sublabels(ui, tr("Alignment"), None);
+    if points {
+        widgets::sublabels(ui, tr("Alignment"), None);
+    }
     row(ui, 32.0, |ui| {
         let cmds = ["align.left", "align.hcenter", "align.right", "align.top", "align.vcenter", "align.bottom"];
         let tip = crate::shortcuts::tip;
@@ -945,14 +949,14 @@ pub fn align_row(app: &mut FigApp, ui: &mut Ui, target: AlignTarget, can_align: 
 /// X and Y, and the absolute-position toggle for children of auto layout frames.
 fn position_row(app: &mut FigApp, ui: &mut Ui, sel: &[NodeId], pv: &PositionValues, col: f32) {
     let ids = sel.to_vec();
-    widgets::sublabels(ui, tr("Position"), None);
+
     row(ui, 32.0, |ui| {
         let e = widgets::number_field_mixed(ui, Id::unique("pos_x"), Lead::Text("X"), pv.x, "", col, 1.0);
         app.field_of(&ids, "x", e, x_of, |v| json!(v));
         let e = widgets::number_field_mixed(ui, Id::unique("pos_y"), Lead::Text("Y"), pv.y, "", col, 1.0);
         app.field_of(&ids, "y", e, y_of, |v| json!(v));
         // Children of auto layout frames can ignore the layout (absolute position).
-        if pv.parent_al {
+        if pv.parent_al && !app.ui.studio_chrome {
             let on = pv.absolute.unwrap_or(false);
             if icons::button(
                 ui,
@@ -972,7 +976,7 @@ fn position_row(app: &mut FigApp, ui: &mut Ui, sel: &[NodeId], pv: &PositionValu
 /// Rotation, with the rotate and flip buttons.
 fn rotation_row(app: &mut FigApp, ui: &mut Ui, sel: &[NodeId], rot: Option<f64>, col: f32) {
     let ids = sel.to_vec();
-    widgets::sublabels(ui, tr("Rotation"), None);
+
     row(ui, 32.0, |ui| {
         let e = widgets::number_field_mixed(ui, Id::unique("pos_rot"), Lead::Icon(Icon::Angle, tr("Rotation")), rot, "°", col, 1.0);
         app.field_of(&ids, "absoluteRotation", e, rot_of, |v| json!(v));
@@ -1274,4 +1278,63 @@ fn pretty(s: &str) -> String {
         "TopBottom" => "Top & bottom".into(),
         other => other.to_string(),
     }
+}
+
+pub(crate) fn top_actions(app: &mut FigApp, ui: &mut Ui, top: Rect) {
+    let t = Tokens::get(ui.ctx());
+    // As wide as its label needs (longer in some languages).
+    let sw = 32.;
+    let share = Rect::from_min_size(pos2(top.max.x - 14.0 - sw, top.center().y - 16.0), vec2(sw, 32.0));
+    let sresp = ui.interact(share, ui.scope_id().with("share"), Sense::click()).tip(tr("Share: live session, export"));
+    ui.painter().rect_filled(share, CornerRadius::same(16), if sresp.hovered() { t.accent_hover } else { t.accent });
+    a11y::named_button(&sresp, tr("Share"));
+    icons::phosphor::header_symbol(ui.painter(), share.shrink(6.), '\u{ed52}', t.accent_on, true);
+    crate::live::share_popover(app, &sresp);
+    // Play presents; its chevron opens the play menu (present, or preview in a pane).
+    let play = Rect::from_min_size(pos2(share.min.x - 60.0, top.center().y - 14.0), vec2(42.0, 28.0));
+    let (tri_r, chev_r) =
+        (Rect::from_min_max(play.min, pos2(play.max.x - 16.0, play.max.y)), Rect::from_min_max(pos2(play.max.x - 16.0, play.min.y), play.max));
+    let present_keys = crate::toolbar::pretty_shortcut(crate::shortcuts::shortcut("proto.present").unwrap_or(""));
+    let presp = ui.interact(tri_r, ui.scope_id().with("play"), Sense::click()).tip(format!("{}  {present_keys}", tr("Present")));
+    let mresp = ui.interact(chev_r, ui.scope_id().with("play_menu"), Sense::click()).tip(tr("Present or preview"));
+    ui.painter().rect_filled(play.expand(2.), CornerRadius::same(16), t.field);
+    if presp.hovered() || mresp.hovered() {
+        ui.painter().rect_filled(play, CornerRadius::same(5), t.hover);
+    }
+    let tri = Rect::from_center_size(play.center() - vec2(7.0, 0.0), vec2(16.0, 16.0));
+    icons::phosphor::header(ui.painter(), tri, Icon::Play, t.icon);
+    icons::paint(ui.painter(), Rect::from_center_size(play.center() + vec2(12.0, 0.0), vec2(10.0, 10.0)), Icon::Chevron, t.icon_secondary);
+    let pin = Rect::from_center_size(pos2(play.left() - 21., top.center().y), egui::Vec2::splat(28.));
+    {
+        let floating = app.ui.floating_inspector;
+        let key = if floating { tr("Dock inspector") } else { tr("Float inspector") };
+        let pin_resp = ui.interact(pin, ui.scope_id().with("float"), Sense::click()).tip(key);
+        a11y::toggle(&pin_resp, key, floating);
+        if floating || pin_resp.hovered() {
+            ui.painter().rect_filled(pin, 14, t.selected_row);
+        }
+        icons::phosphor::header(ui.painter(), pin.shrink(6.), Icon::Panels, if floating { t.accent_text } else { t.icon });
+        if pin_resp.clicked() {
+            app.ui.floating_inspector = !floating;
+            if let Ok(d) = app.session.ds_mut() {
+                d.view.focus_mode = false;
+            }
+            ui.ctx().request_repaint();
+        }
+    }
+    crate::live::people_bar(app, ui, Rect::from_min_max(pos2(top.min.x + 12.0, top.min.y), pos2(pin.min.x - 4.0, top.max.y)));
+    if presp.clicked() {
+        app.run("proto.present", json!({}));
+    }
+    menu_popup(&mresp).width(200.0).show(|ui| {
+        if menu_item(ui, tr("Present"), &present_keys) {
+            app.run("proto.present", json!({}));
+            ui.close();
+        }
+        let (label, cmd) = if app.ui.preview.is_some() { (tr("Close preview"), "proto.closePreview") } else { (tr("Preview"), "proto.preview") };
+        if menu_item(ui, label, "") {
+            app.run(cmd, json!({}));
+            ui.close();
+        }
+    });
 }

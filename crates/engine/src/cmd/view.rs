@@ -480,6 +480,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec!("view.snapGeometry", "Snap to geometry", "{on?}", false, |s, p| toggle(s, p, "view.snapGeometry")),
         spec!("view.snapObjects", "Snap to objects", "{on?}", false, |s, p| toggle(s, p, "view.snapObjects")),
         spec!("view.snapPixel", "Snap to pixel grid", "{on?}", false, |s, p| toggle(s, p, "view.snapPixel")),
+        spec!("view.focusMode", "Focus mode", "{on?}  temporarily hide both side panels", false, |s, p| flag(s, p, |v| &mut v.focus_mode)),
         spec!("view.toggleUi", "Show/Hide UI", "{on?}", false, |s, p| flag(s, p, |v| &mut v.ui_hidden)),
         spec!(
             "view.minimize",

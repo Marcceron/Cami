@@ -102,15 +102,13 @@ fn presentation_tab_keeps_the_current_screen_when_returning_to_the_editor() {
     u.key(pos2(720.0, 470.0), Key::ArrowRight);
     assert_eq!(presenter(&u)["current"], json!(b));
 
-    let design_tab = pos2(100.0, 20.0);
+    let design_tab = u.app.ui.tab_hits[0].2.center();
     u.button(design_tab, true);
     u.button(design_tab, false);
     assert!(u.app.ui.present.is_none());
     assert_eq!(presenter(&u)["current"], json!(b));
 
-    let name_len = u.app.session.doc().unwrap().name.chars().count() as f32;
-    let design_w = (12.0 * 0.6 * name_len + 64.0).clamp(120.0, 220.0);
-    let preview_tab = pos2(8.0 + 44.0 + design_w + 40.0, 20.0);
+    let preview_tab = u.app.ui.tab_hits[1].2.center();
     u.button(preview_tab, true);
     u.button(preview_tab, false);
     assert!(u.app.ui.present.is_some());
@@ -334,4 +332,30 @@ fn design_panel_picks_variable_modes_for_frames() {
         u.frames(2, Vec::new);
     }
     assert_eq!(u.app.session.doc().unwrap().node(a).unwrap().var_modes.len(), 1);
+}
+
+#[test]
+fn drag_presentation_off_strip_keeps_screen_and_editor() {
+    for active in [true, false] {
+        let (mut u, a, b, _) = setup();
+        u.ctx.set_embed_viewports(false);
+        u.run("proto.present", json!({"start": a}));
+        u.key(pos2(720.0, 470.0), Key::ArrowRight);
+        if !active {
+            let at = u.app.ui.tab_hits[0].2.center();
+            u.button(at, true);
+            u.button(at, false);
+        }
+        let uid = u.app.session.ds().unwrap().uid;
+        let x = u.app.ui.tab_hits[1].2.center().x;
+        u.button(pos2(x, 20.0), true);
+        u.frame(vec![Event::PointerMoved(pos2(x, 140.0))]);
+        u.button(pos2(x, 140.0), false);
+        let window = u.app.ui.present_window.as_ref().expect("detached preview");
+        assert_eq!(window.doc_uid, uid);
+        assert_eq!(u.app.inspect()["presentWindow"]["current"], json!(b));
+        assert!(u.app.ui.presents.is_empty());
+        assert!(u.app.ui.present.is_none());
+        assert_eq!(u.app.session.ds().unwrap().uid, uid);
+    }
 }

@@ -128,6 +128,8 @@ fn file_header_branch_menu_switches_branches_and_opens_history() {
     click(&mut u, branch_item);
     assert_eq!(u.app.session.active, 1, "clicking a branch switches to it");
 
+    // Let the newly active tab take its expanded width.
+    u.frame(vec![]);
     // Create branch… from a branch tab switches to main and opens the branch creation form.
     let btn = u.ctx.read_response(egui::Id::unique("branch_menu_button")).expect("branch menu button").rect;
     let out = click(&mut u, btn.center());
@@ -231,6 +233,8 @@ fn detached_branch_window_focuses_main_window_and_omits_create_branch() {
         run_branch_frame(u, vec![])
     };
 
+    // Let the new viewport settle its floating header and branch banner.
+    run_branch_frame(&mut u, vec![]);
     run_branch_frame(&mut u, vec![]);
     let btn = u.ctx.read_response(egui::Id::unique("branch_menu_button")).expect("branch menu button").rect;
     let out = click_branch(&mut u, btn.center());

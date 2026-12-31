@@ -103,8 +103,8 @@ fn the_browser_shares_through_a_server_but_does_not_host() {
     // Without a server there is nothing to share through: the join field is right there, with
     // what the browser can reach.
     h.app.session.execute("pref.publishServer", &json!({"url": ""})).unwrap();
-    let shapes = h.frames(3);
-    h.click(text_center(&shapes, "Share"));
+    h.frames(3);
+    h.click(h.share_button());
     let shapes = h.frames(2);
     assert!(has_text(&shapes, "Online sharing is off: no server is set in Preferences. Here you can join a shared file."));
     assert!(!has_text(&shapes, "Start sharing") && !has_text(&shapes, "Local network"));

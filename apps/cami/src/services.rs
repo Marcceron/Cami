@@ -725,6 +725,46 @@ pub(crate) fn remembering(last: Arc<Mutex<Option<PathBuf>>>, pick: DialogFuture,
 }
 
 impl Services for Desktop {
+    #[cfg(target_os = "macos")]
+    fn align_window_buttons(&self, center_y: f32) {
+        use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
+        let Some(mtm) = objc2_foundation::MainThreadMarker::new() else { return };
+        let Some(window) = NSApplication::sharedApplication(mtm).keyWindow() else { return };
+        let style = window.styleMask();
+        if !style.contains(NSWindowStyleMask::FullSizeContentView) || style.contains(NSWindowStyleMask::FullScreen) {
+            return;
+        }
+        let (Some(content), Some(close), Some(zoom)) =
+            (window.contentView(), window.standardWindowButton(NSWindowButton::CloseButton), window.standardWindowButton(NSWindowButton::ZoomButton))
+        else {
+            return;
+        };
+        // Move the native title-bar container rather than three individual buttons.
+        // The parent may clip its children, and AppKit owns their spacing and hit targets.
+        let Some(root) = content.ancestorSharedWithView(&close) else { return };
+        let bounds = root.bounds();
+        let button = root.convertRect_fromView(close.bounds(), Some(&close));
+        let sign = if root.isFlipped() { 1. } else { -1. };
+        let top = if root.isFlipped() { bounds.origin.y } else { bounds.origin.y + bounds.size.height };
+        let target = top + sign * f64::from(center_y);
+        let dy = target - (button.origin.y + button.size.height / 2.);
+        if dy.abs() < 0.25 || dy.abs() > 64. {
+            return;
+        }
+        let children = root.subviews();
+        for i in 0..children.count() {
+            let bar = children.objectAtIndex(i);
+            if close.isDescendantOf(&bar) && zoom.isDescendantOf(&bar) && !content.isDescendantOf(&bar) {
+                let mut origin = bar.frame().origin;
+                origin.y += dy;
+                bar.setFrameOrigin(origin);
+                let aligned = root.convertRect_fromView(close.bounds(), Some(&close));
+                log::debug!("Cami window controls: target={center_y}, actual={}", sign * (aligned.origin.y + aligned.size.height / 2. - top));
+                break;
+            }
+        }
+    }
+
     fn agent_config_path(&self) -> Option<std::path::PathBuf> {
         crate::services::config_dir().map(|d| d.join("agents.json"))
     }

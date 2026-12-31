@@ -45,6 +45,8 @@ pub struct ViewState {
     /// Minimized interface (Shift+Cmd/Ctrl+\): the navigation bar and both sidebars are collapsed
     /// and the toolbar stays; the right sidebar shows while something is selected.
     pub ui_minimized: bool,
+    #[serde(skip)]
+    pub focus_mode: bool,
 }
 
 impl Default for ViewState {
@@ -76,6 +78,7 @@ impl Default for ViewState {
             snap_pixel: true,
             ui_hidden: false,
             ui_minimized: false,
+            focus_mode: false,
         }
     }
 }
