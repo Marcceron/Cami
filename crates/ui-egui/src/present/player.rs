@@ -141,7 +141,7 @@ fn inspect_hover(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context
 }
 
 /// The bar above the prototype: the flow picker and the frame's name on the left, the buttons on
-/// the right (text on the dark full-window bar, icons in the pane, which follows the theme).
+/// the right in a compact icon strip.
 fn top_bar(p: &mut Presenter, ui: &mut Ui, bar: Rect, now: f64, chrome: Chrome) -> Option<BarAction> {
     let t = Tokens::get(ui.ctx());
     let (fill, text, dim, hover) = (t.panel, t.text, t.text_secondary, t.hover);
@@ -175,14 +175,14 @@ fn top_bar(p: &mut Presenter, ui: &mut Ui, bar: Rect, now: f64, chrome: Chrome) 
         // Nothing to close to, and nothing that changes the file.
         &[
             (BarAction::Restart, tr_noop("Restart"), Icon::Reset),
-            (BarAction::Options, tr_noop("Options"), Icon::Dots),
+            (BarAction::Options, tr_noop("Options"), Icon::Adjust),
             (BarAction::Inspect, tr_noop("Inspect"), Icon::Code),
         ]
     } else {
         &[
             (BarAction::Close, tr_noop("Close"), Icon::Close),
             (BarAction::Restart, tr_noop("Restart"), Icon::Reset),
-            (BarAction::Options, tr_noop("Options"), Icon::Dots),
+            (BarAction::Options, tr_noop("Options"), Icon::Adjust),
             (BarAction::Comments, tr_noop("Comments"), Icon::Comment),
             (BarAction::Inspect, tr_noop("Inspect"), Icon::Code),
         ]
@@ -194,34 +194,67 @@ fn top_bar(p: &mut Presenter, ui: &mut Ui, bar: Rect, now: f64, chrome: Chrome) 
         (BarAction::PopOut, label, if windowed { Icon::PopIn } else { Icon::PopOut })
     });
     let split = buttons.len().min(1);
+    let slot = p.action_strip.take();
+    let mut strip_ui;
+    let controls = if let Some((rect, layer)) = slot {
+        strip_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layer_id(layer));
+        strip_ui.set_clip_rect(rect.expand(10.));
+        &mut strip_ui
+    } else {
+        &mut *ui
+    };
     let mut x = bar.max.x - if chrome.pane { 6.0 } else { 8.0 };
+    let cy = slot.map_or(bar.center().y, |(r, _)| r.center().y);
+    let size = if chrome.pane { 24. } else { 30. };
+    let gap = 2.;
+    let caret = 16.;
+    if !chrome.pane {
+        // The full player has one dropdown (Options), including in view-only mode.
+        let width = buttons.len() as f32 * (size + gap) - gap + caret;
+        if let Some((rect, _)) = slot {
+            x = rect.left() + 3. + width;
+        }
+        let pill = Rect::from_center_size(pos2(x - width / 2., cy), vec2(width + 6., slot.map_or(size + 6., |(r, _)| r.height())));
+        crate::glass::shadow(controls.painter(), pill, 20, t.shadow);
+        controls.painter().rect_filled(pill, 20, crate::glass::tint(t.panel));
+    }
     for (act, label, icon) in buttons[..split].iter().copied().chain(pop).chain(buttons[split..].iter().copied()) {
         let shown = tr(label);
-        let w = if chrome.pane { 24.0 } else { ui.painter().layout_no_wrap(shown.to_string(), regular(11.5), text).size().x + 16.0 };
-        let br = Rect::from_min_size(pos2(x - w, bar.center().y - 12.0), vec2(w, 24.0));
-        x = br.min.x - if chrome.pane { 2.0 } else { 4.0 };
-        let mut resp = ui.interact(br, ui.scope_id().with(("pbar", label)), Sense::click());
-        if chrome.pane {
-            resp = resp.tip(shown);
-        }
-        let on = (act == BarAction::Comments && p.view.comments) || (act == BarAction::Inspect && p.view.inspect);
-        if on {
-            ui.painter().rect_filled(br, CornerRadius::same(5), t.accent);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(br, CornerRadius::same(5), hover);
-        }
-        if act == BarAction::Comments {
-            resp = resp.tip(tr("Show comments (Shift+C)"));
-        }
-        if act == BarAction::Inspect {
-            resp = resp.tip(tr("Inspect the layer under the pointer: size, colours, typography"));
-        }
-        if chrome.pane {
-            icons::paint(ui.painter(), crate::widgets::icon_glyph_rect(br), icon, if on { t.accent_on } else { t.icon });
+        let menu = act == BarAction::Options;
+        let w = if menu { size + caret } else { size };
+        let br = Rect::from_center_size(pos2(x - w / 2., cy), vec2(w, size));
+        x = br.min.x - gap;
+        let tip = match act {
+            BarAction::Comments => tr("Show comments (Shift+C)"),
+            BarAction::Inspect => tr("Inspect the layer under the pointer: size, colours, typography"),
+            _ => shown,
+        };
+        let resp = controls.interact(br, egui::Id::unique(("pbar", controls.ctx().viewport_id(), chrome.pane, label)), Sense::click()).tip(tip);
+        let on = match act {
+            BarAction::Comments => p.view.comments,
+            BarAction::Inspect => p.view.inspect,
+            _ => false,
+        };
+        let open = menu && crate::a11y::menu_open(&resp);
+        if menu {
+            crate::a11y::menu_button(&resp, shown, open);
+        } else if matches!(act, BarAction::Comments | BarAction::Inspect) {
+            crate::a11y::toggle(&resp, shown, on);
         } else {
-            ui.painter().text(br.center(), Align2::CENTER_CENTER, shown, regular(11.5), if on { t.accent_on } else { text });
+            crate::a11y::button(&resp, shown);
         }
-        if act == BarAction::Options {
+        let radius = if chrome.pane { 5 } else { 15 };
+        if on || resp.hovered() || open {
+            controls.painter().rect_filled(br, radius, if on { t.accent } else { hover });
+        }
+        if chrome.pane {
+            icons::paint(controls.painter(), crate::widgets::icon_glyph_rect(br), icon, t.icon);
+        } else {
+            let face = br.with_max_x(br.left() + size);
+            icons::phosphor::header(controls.painter(), face, icon, if on { t.accent_on } else { t.icon });
+        }
+        if menu {
+            paint_menu_chevron(controls.painter(), br, t.icon_secondary);
             let pop_out = chrome.pop == Some(false);
             let menu = crate::right::menu_popup(&resp)
                 .width(220.0)
@@ -231,21 +264,25 @@ fn top_bar(p: &mut Presenter, ui: &mut Ui, bar: Rect, now: f64, chrome: Chrome) 
             action = Some(act);
         }
     }
+    if slot.is_some() {
+        x = bar.right() - 8.;
+    }
     // Left: the flow picker and the frame's name, clipped before the buttons.
     let left = ui.painter().with_clip_rect(Rect::from_min_max(bar.min, pos2(x, bar.max.y)));
     let mut lx = bar.min.x + if chrome.pane { 8.0 } else { 12.0 };
     if !chrome.pane {
-        let thumb = Rect::from_center_size(pos2(lx + 15.0, bar.center().y), vec2(28.0, 28.0));
+        let side = (bar.height() - 4.).min(28.);
+        let thumb = Rect::from_center_size(pos2(lx + side / 2. + 1., bar.center().y), vec2(side, side));
         left.rect_filled(thumb, CornerRadius::same(4), t.field);
         if let Some((_, _, tex)) = &p.bar_thumb {
             let size = tex.size_vec2();
             if size.x > 0.0 && size.y > 0.0 {
-                let scaled = size * (26.0 / size.x.max(size.y));
+                let scaled = size * ((side - 2.) / size.x.max(size.y));
                 let dst = Rect::from_center_size(thumb.center(), scaled);
                 left.image(tex.id(), dst, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             }
         }
-        lx += 38.0;
+        lx += side + 10.;
     }
     // The flow playing: its name on the picker, its description on hover; the menu lists each
     // flow with its description.
@@ -254,7 +291,8 @@ fn top_bar(p: &mut Presenter, ui: &mut Ui, bar: Rect, now: f64, chrome: Chrome) 
         let label = playing.map_or(tr("Flows"), |f| f.name.as_str()).to_owned();
         let tip = playing.map(|f| f.description.trim()).filter(|d| !d.is_empty()).unwrap_or(tr("Flows")).to_string();
         let galley = left.layout_no_wrap(label, semibold(11.5), text);
-        let fr = Rect::from_min_size(pos2(lx, bar.center().y - 12.0), vec2(galley.size().x + 30.0, 24.0));
+        let h = bar.height().min(24.);
+        let fr = Rect::from_min_size(pos2(lx, bar.center().y - h / 2.), vec2(galley.size().x + 30.0, h));
         let resp = ui.interact(fr.intersect(left.clip_rect()), ui.scope_id().with("pflows"), Sense::click()).tip(tip);
         if resp.hovered() {
             left.rect_filled(fr, CornerRadius::same(5), hover);

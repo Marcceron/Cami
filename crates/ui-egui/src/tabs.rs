@@ -117,6 +117,9 @@ pub(crate) fn floating_layer() -> egui::LayerId {
 }
 pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
     app.ui.tab_hits.clear();
+    if let Some(p) = &mut app.ui.present {
+        p.action_strip = None;
+    }
     let t = Tokens::get(ui.ctx());
     let floating = app.ui.title_bar != TitleBar::Custom
         && app.has_files()
@@ -140,13 +143,17 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
         app.ui.pages_open = false;
     }
     app.ui.studio_chrome = studio;
-    let height = if studio { STUDIO_HEIGHT } else { HEIGHT };
+    let playing = app.ui.present.is_some() && ui.available_width() >= crate::state::NARROW_WIDTH && app.ui.title_bar != TitleBar::Custom;
+    let pills = floating || playing;
+    let height = if studio || playing { STUDIO_HEIGHT } else { HEIGHT };
     egui::Panel::top("tab_bar").exact_size(height).frame(egui::Frame::NONE.fill(if floating { egui::Color32::TRANSPARENT } else { t.tab_bar })).show(
         ui,
         |ui| {
             let rect = ui.max_rect();
             if app.ui.title_bar == TitleBar::Inset && ui.input(|i| i.focused) {
-                app.services.align_window_buttons(rect.center().y * ui.ctx().zoom_factor());
+                let scale = ui.ctx().zoom_factor();
+                // Include the one-point margin of the left panel.
+                app.services.align_window_buttons((1. + crate::layers::PAGES_INSET) * scale, rect.center().y * scale);
             }
             let mut overlay;
             let ui = if app.ui.title_bar != TitleBar::Custom {
@@ -165,7 +172,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
             let rtl = app.ui.mirrored;
             let flip = |r: Rect| crate::widgets::flip_rect(rtl, rect, r);
             let fx = |x: f32| crate::widgets::flip_x(rtl, rect, x);
-            let inset = if app.ui.title_bar == TitleBar::Inset { 68.0 } else { 0.0 };
+            let inset = if app.ui.title_bar == TitleBar::Inset { 78.0 } else { 0.0 };
             let (start_w, end_w) = if rtl { (buttons_w, left_w + inset) } else { (left_w + inset, buttons_w) };
             let mut x = rect.min.x + start_w + 8.0;
             if studio {
@@ -186,15 +193,23 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                     app.run("view.minimize", json!({}));
                 }
                 let cy = left.center().y;
-                if left.width() >= 218. {
-                    crate::notices::bell(app, ui, &t, pos2(left.right() - 104., cy), 28., 16.);
-                    if ui.rect_contains_pointer(left) || ui.memory(|m| m.focused().is_some()) {
-                        theme_toggle(app, ui, &t, Rect::from_center_size(pos2(left.right() - 68., cy), Vec2::splat(28.)));
-                    }
+                let bell = crate::notices::bell(app, ui, &t, pos2(left.right() - 104., cy), 28., 16.);
+                if app.ui.title_bar == TitleBar::Inset {
+                    ui.push_id("beside_lights", |ui| drag_free_space(ui, rect, left.left() + inset, bell.left()));
                 }
+                theme_toggle(app, ui, &t, Rect::from_center_size(pos2(left.right() - 68., cy), Vec2::splat(28.)));
                 crate::right::top_actions(app, ui, right);
                 x = rect.left() + app.ui.left_width + 22.;
             }
+            // Move only the floating controls, including their hit targets. Keep the
+            // native window buttons and both side panel headers at the window edge.
+            let rect = if floating && app.session.ds().is_ok_and(|d| d.view.rulers) {
+                let shifted = rect.translate(vec2(0., crate::canvas::guides::RULER));
+                ui.set_clip_rect(ui.clip_rect().union(shifted).intersect(ui.ctx().content_rect()));
+                shifted
+            } else {
+                rect
+            };
             x += home_tab(app, ui, &t, x, rect);
             // How far the first file tab is from the strip's start edge: a tab dragged off the strip
             // is the first one of its new window, which has these window buttons and Home too.
@@ -209,8 +224,11 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                 } else {
                     7.
                 } + if crate::dialogs::plugins_ui::any_docked(app) { 1. } else { 0. };
-                let bar = Rect::from_center_size(pos2(x + 6. + 16. * count, rect.center().y), vec2(32. * count + 4., 36.));
-                if app.ui.present.is_none() {
+                let width = if playing { 180. } else { 32. * count + 4. };
+                let bar = Rect::from_center_size(pos2(x + 4. + width / 2., rect.center().y), vec2(width, HEIGHT));
+                if let Some(p) = &mut app.ui.present {
+                    p.action_strip = Some((flip(bar), ui.layer_id()));
+                } else {
                     crate::layers::navigation(app, ui, Some(flip(bar)));
                 }
                 x = bar.max.x + 8.;
@@ -267,7 +285,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
             if wide {
                 let used = layout.widths.iter().sum::<f32>() + present_used + if layout.overflow { OVERFLOW_WIDTH } else { 0. };
                 let start = (rect.center().x - used / 2.).min(x + (room - used).max(0.)).max(x);
-                if !floating && app.ui.title_bar != TitleBar::Native && start > x {
+                if app.ui.title_bar != TitleBar::Native && start > x {
                     ui.push_id("before_tabs", |ui| drag_free_space(ui, rect, fx(x).min(fx(start)), fx(x).max(fx(start))));
                 }
                 x = start;
@@ -368,12 +386,11 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                     progress,
                     rtl,
                 };
-                if floating {
-                    let inset = if !active { 2. } else if chip { 0. } else { 3. };
-                    let face = r.shrink2(vec2(2., inset));
-                    crate::glass::shadow(ui.painter(), face, if active { 20 } else { 18 }, t.shadow.linear_multiply(progress));
+                if pills {
+                    let face = tab_face(r);
+                    crate::glass::shadow(ui.painter(), face, 20, t.shadow.linear_multiply(progress));
                     if !active {
-                        ui.painter().rect_filled(face, 18, t.panel);
+                        ui.painter().rect_filled(face, 20, t.panel);
                     }
                 }
                 paint_tab(ui, &t, &tab, chip);
@@ -400,9 +417,6 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                     close = Some(i);
                 }
                 x += w;
-                if !floating {
-                    ui.painter().line_segment([pos2(fx(x), rect.min.y + 10.0), pos2(fx(x), rect.max.y - 10.0)], Stroke::new(1.0, t.border));
-                }
             }
             // The visible tabs as laid out from the strip's start (`tab_rects`, not mirrored).
             let visible: Vec<(usize, Rect)> =
@@ -424,7 +438,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                 let resp = overflow_button(
                     ui,
                     &t,
-                    flip(Rect::from_min_size(pos2(x, rect.min.y), vec2(OVERFLOW_WIDTH, HEIGHT))),
+                    flip(Rect::from_min_size(pos2(x, rect.center().y - HEIGHT / 2.), vec2(OVERFLOW_WIDTH, HEIGHT))),
                     "tab_overflow",
                     tr("Open files"),
                 );
@@ -440,15 +454,15 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
             let mut previews = Vec::new();
             let can_pop = app.ui.view_only.is_none() && app.ui.present_window.is_none() && crate::present::pops_out(ui.ctx());
             // On screen: mirrored with the strip in a right-to-left window.
-            let strip = flip(Rect::from_min_size(pos2(x, rect.min.y), vec2(present_used, HEIGHT)));
+            let strip = flip(Rect::from_min_size(pos2(x, rect.center().y - HEIGHT / 2.), vec2(present_used, HEIGHT)));
             note_field_at_press(app, ui, present_on.is_some(), strip);
             for (tab, &w) in app.ui.presents.iter().skip(present_layout.first).zip(&present_layout.widths) {
                 let active = present_on == Some(tab.id);
-                let r = Rect::from_min_size(pos2(x, rect.min.y), vec2(w, HEIGHT));
+                let r = Rect::from_min_size(pos2(x, rect.center().y - HEIGHT / 2.), vec2(w, HEIGHT));
                 app.ui.tab_hits.push((true, tab.id, flip(r)));
                 let detachable = can_pop && owner(app, tab.doc_uid).is_some();
                 previews.push((present_layout.first + previews.len(), r));
-                let (clicked, closed, pop, gesture) = present_tab(ui, &t, tab, r, active, (rect, rtl, floating), detachable);
+                let (clicked, closed, pop, gesture) = present_tab(ui, &t, tab, r, active, (rect, rtl, pills), detachable);
                 if let Some(TabGesture::Drop(x)) = gesture {
                     move_preview = Some((present_layout.first + previews.len() - 1, fx(x)));
                 }
@@ -462,7 +476,6 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                     close_present_tab = Some(tab.id);
                 }
                 x += w;
-                ui.painter().line_segment([pos2(fx(x), rect.min.y + 10.0), pos2(fx(x), rect.max.y - 10.0)], Stroke::new(1.0, t.border));
             }
             if let Some((from, x)) = move_preview
                 && let Some((to, _)) = tab_drop_position(&previews, from, x)
@@ -473,7 +486,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                 ui.ctx().request_repaint();
             }
             if present_layout.overflow {
-                let r = flip(Rect::from_min_size(pos2(x, rect.min.y), vec2(OVERFLOW_WIDTH, HEIGHT)));
+                let r = flip(Rect::from_min_size(pos2(x, rect.center().y - HEIGHT / 2.), vec2(OVERFLOW_WIDTH, HEIGHT)));
                 let resp = overflow_button(ui, &t, r, "present_overflow", tr("Open presentations"));
                 to_present = present_overflow_menu(app, &resp, present_on).or(to_present);
                 x += OVERFLOW_WIDTH;
@@ -527,8 +540,8 @@ fn strip_end(app: &mut FigApp, ui: &mut Ui, t: &Tokens, rect: Rect, x: f32, end_
     let end = if studio { rect.right() - end_w - app.ui.right_width - 44. } else { x + 22. };
     let nr = flip(Rect::from_center_size(pos2(end, rect.center().y), Vec2::splat(BAR_BUTTON)));
     let nresp = ui.interact(nr, ui.scope_id().with("newtab"), Sense::click()).tip(crate::shortcuts::tip(tr("New design file"), "file.new"));
-    if studio {
-        let face = Rect::from_center_size(nr.center(), Vec2::splat(40.));
+    if studio || app.ui.present.is_some() {
+        let face = Rect::from_center_size(nr.center(), Vec2::splat(HEIGHT));
         crate::glass::shadow(ui.painter(), face, 20, t.shadow);
         ui.painter().rect_filled(
             face,
@@ -545,6 +558,9 @@ fn strip_end(app: &mut FigApp, ui: &mut Ui, t: &Tokens, rect: Rect, x: f32, end_
         app.ui.home = false;
     }
     if studio {
+        if app.ui.title_bar == TitleBar::Inset {
+            ui.push_id("after_tabs", |ui| drag_free_space(ui, rect, x, end - 20.));
+        }
         return;
     }
     let theme_r = theme_toggle(app, ui, t, flip(Rect::from_center_size(pos2(rect.max.x - end_w - 26.0, rect.center().y), Vec2::splat(BAR_BUTTON))));
@@ -552,7 +568,7 @@ fn strip_end(app: &mut FigApp, ui: &mut Ui, t: &Tokens, rect: Rect, x: f32, end_
     let fx = |x: f32| crate::widgets::flip_x(rtl, rect, x);
     let bell_at = pos2(fx(fx(theme_r.center().x) - BELL_ROOM), theme_r.center().y);
     let bell_r = crate::notices::bell(app, ui, t, bell_at, BAR_BUTTON, BAR_ICON);
-    if !app.ui.floating_tabs && app.ui.title_bar != TitleBar::Native {
+    if app.ui.title_bar != TitleBar::Native {
         let (from, to) = if rtl { (bell_r.max.x, nr.min.x) } else { (nr.max.x, bell_r.min.x) };
         drag_free_space(ui, rect, from, to);
     }
@@ -673,7 +689,7 @@ fn overflow_button(ui: &mut Ui, t: &Tokens, r: Rect, salt: &str, label: &'static
     let resp = ui.interact(r, ui.scope_id().with(salt), Sense::click()).tip(label);
     crate::a11y::menu_button(&resp, label, crate::a11y::menu_open(&resp));
     if resp.hovered() {
-        ui.painter().rect_filled(r.shrink2(vec2(2., 3.)), CornerRadius::same(18), t.hover);
+        ui.painter().rect_filled(tab_face(r), CornerRadius::same(20), t.hover);
     }
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(BAR_ICON)), Icon::Chevron, t.icon);
     resp
@@ -722,8 +738,8 @@ fn home_tab(app: &mut FigApp, ui: &mut Ui, t: &Tokens, x: f32, rect: Rect) -> f3
     let hresp = ui.interact(hr, ui.scope_id().with("home"), Sense::click()).tip(tr("Home"));
     let home_active = (app.ui.home || !app.has_files()) && app.ui.present.is_none();
     crate::a11y::tab(&hresp, tr("Home"), home_active);
-    if app.ui.studio_chrome {
-        let face = Rect::from_center_size(hr.center(), Vec2::splat(40.));
+    if app.ui.studio_chrome || app.ui.present.is_some() {
+        let face = Rect::from_center_size(hr.center(), Vec2::splat(HEIGHT));
         crate::glass::shadow(ui.painter(), face, 20, t.shadow);
         ui.painter().rect_filled(
             face,
@@ -858,7 +874,7 @@ fn preferred_width(app: &FigApp, i: usize) -> f32 {
     let d = &app.session.docs[i];
     let mark_w = if live_mark(app, d.uid).is_some() || live_lost(app, d.uid) { LIVE_MARK_WIDTH } else { 0.0 };
     let dot_w = if d.is_dirty() && mark_w > 0.0 { 12.0 } else { 0.0 };
-    if (app.ui.studio_chrome || app.ui.present.is_some()) && i == app.session.active {
+    if app.ui.studio_chrome && i == app.session.active {
         return (d.doc.name.chars().count() as f32 * 7. + 150.).clamp(182., 280.);
     }
     (regular(12.0).size * 0.6 * d.doc.name.chars().count() as f32 + 64.0 + mark_w + dot_w).clamp(120.0, 220.0)
@@ -902,6 +918,19 @@ struct TabPaint<'a> {
     rtl: bool,
 }
 
+// Leave a horizontal gap between tabs without changing their height on selection or hover.
+fn tab_face(r: Rect) -> Rect {
+    r.shrink2(vec2(2., 0.))
+}
+
+fn inactive_tab_ink(t: &Tokens) -> Color32 {
+    if t.dark { Color32::from_gray(158) } else { t.text_secondary }
+}
+
+fn active_tab_fill(t: &Tokens) -> Color32 {
+    if t.dark { t.field } else { t.tab_active }
+}
+
 /// Draws a document tab: background, icon, name, live mark, unsaved dot and close button.
 fn paint_tab(ui: &Ui, t: &Tokens, tab: &TabPaint, chip: bool) {
     let TabPaint {
@@ -928,12 +957,12 @@ fn paint_tab(ui: &Ui, t: &Tokens, tab: &TabPaint, chip: bool) {
     let painter = ui.painter().with_clip_rect(r);
     if active {
         painter.rect_filled(
-            paint_r.shrink2(vec2(2., if chip { 0. } else { 3. })),
+            tab_face(paint_r),
             CornerRadius::same(20),
-            crate::glass::tint(t.tab_active).linear_multiply(progress),
+            active_tab_fill(t).linear_multiply(progress),
         );
     } else if hovered || close_hovered {
-        painter.rect_filled(paint_r.shrink2(vec2(2., 3.)), CornerRadius::same(18), t.hover.linear_multiply(progress));
+        painter.rect_filled(tab_face(paint_r), CornerRadius::same(20), t.hover.linear_multiply(progress));
     }
     let icon_rect = Rect::from_center_size(pos2(fx(paint_r.min.x + 17.0), paint_r.center().y), Vec2::splat(BAR_ICON));
     if saving {
@@ -945,7 +974,7 @@ fn paint_tab(ui: &Ui, t: &Tokens, tab: &TabPaint, chip: bool) {
             &painter,
             icon_rect,
             if branch { Icon::Branch } else { icons::file_mark(kind) },
-            crate::theme::ACCENT.linear_multiply(progress),
+            if active { crate::theme::ACCENT } else { inactive_tab_ink(t) }.linear_multiply(progress),
         );
     }
     // The unsaved-changes dot follows the name on screen, whichever way the name reads: after its
@@ -956,7 +985,7 @@ fn paint_tab(ui: &Ui, t: &Tokens, tab: &TabPaint, chip: bool) {
         rtl,
         name,
         regular(12.0),
-        t.text.linear_multiply(progress),
+        if active { t.text } else { inactive_tab_ink(t) }.linear_multiply(progress),
         (w - mark_w - if chip { 80. } else { 0. } - if dirty { 72.0 } else { 60.0 }).max(0.0),
     );
     let at = Rect::from_center_size(pos2(fx(paint_r.max.x - 42.0), paint_r.center().y), Vec2::splat(BAR_ICON));
@@ -967,7 +996,7 @@ fn paint_tab(ui: &Ui, t: &Tokens, tab: &TabPaint, chip: bool) {
     }
     if dirty {
         let (x, align) = if rtl { (shown.min.x - 4.0, Align2::RIGHT_CENTER) } else { (shown.max.x + 4.0, Align2::LEFT_CENTER) };
-        painter.text(pos2(x, paint_r.center().y), align, "•", regular(12.0), t.text.linear_multiply(progress));
+        painter.text(pos2(x, paint_r.center().y), align, "•", regular(12.0), if active { t.text } else { inactive_tab_ink(t) }.linear_multiply(progress));
     }
     if let Some(done) = upload {
         let bar = Rect::from_min_max(pos2(paint_r.min.x + 8.0, paint_r.max.y - 4.0), pos2(paint_r.max.x - 8.0, paint_r.max.y - 2.0));
@@ -1015,17 +1044,20 @@ fn present_tab(
     let cresp = ui.interact(close_r, ui.scope_id().with(("presentation_close", tab.id)), Sense::click()).tip(tr("Close preview"));
     crate::a11y::tab(&resp, &label, active);
     let hovered = resp.hovered() || cresp.hovered();
-    if active {
-        let face = r.shrink2(vec2(2., 3.));
-        if floating {
-            crate::glass::shadow(ui.painter(), face, 18, t.shadow);
-        }
-        ui.painter().rect_filled(face, CornerRadius::same(18), crate::glass::tint(t.tab_active));
-    } else if hovered {
-        ui.painter().rect_filled(r, CornerRadius::ZERO, t.hover);
+    let face = tab_face(r);
+    if floating {
+        crate::glass::shadow(ui.painter(), face, 20, t.shadow);
     }
-    icons::phosphor::header(ui.painter(), Rect::from_center_size(pos2(fx(r.min.x + 19.0), r.center().y), Vec2::splat(BAR_ICON)), Icon::Play, t.icon);
-    crate::bidi::paint_name_from(ui.painter(), pos2(fx(r.min.x + 34.0), r.center().y), rtl, &label, regular(12.0), t.text, r.width() - 62.0);
+    if active || floating {
+        ui.painter().rect_filled(face, 20, if active { active_tab_fill(t) } else { t.panel });
+    }
+    if !active && hovered {
+        ui.painter().rect_filled(face, 20, t.hover);
+    }
+    let icon = Rect::from_center_size(pos2(fx(r.min.x + 17.), r.center().y), Vec2::splat(BAR_ICON));
+    icons::phosphor::header(ui.painter(), icon, Icon::Play, if active { crate::theme::ACCENT } else { inactive_tab_ink(t) });
+    let color = if active { t.text } else { inactive_tab_ink(t) };
+    crate::bidi::paint_name_from(ui.painter(), pos2(fx(r.min.x + 32.), r.center().y), rtl, &label, regular(12.), color, r.width() - 62.);
     if hovered || active {
         let cr = Rect::from_center_size(close_r.center(), Vec2::splat(20.0));
         if cresp.hovered() {

@@ -401,3 +401,115 @@ fn a_pin_and_the_active_document_stay_visible_when_the_strip_overflows() {
     assert!(hits.iter().any(|hit| hit.1 == active));
     assert!(hits.windows(2).all(|pair| pair[0].2.right() <= pair[1].2.left()));
 }
+
+#[test]
+fn inset_editor_drags_from_the_old_logo_and_free_tab_strip() {
+    for x in [94., 1000.] {
+        let mut u = Ui::new(TitleBar::Inset);
+        assert!(u.app.ui.studio_chrome);
+        let at = pos2(x, crate::tabs::STUDIO_HEIGHT / 2.);
+        assert!(u.drag(at, vec2(42., 16.)).contains(&ViewportCommand::StartDrag), "x={x}");
+        assert!(!u.app.ui.main_menu);
+    }
+}
+
+#[test]
+fn inset_tabs_clear_the_ruler_and_return_when_hidden() {
+    let mut u = Ui::new(TitleBar::Inset);
+    let original = u.app.ui.tab_hits[0].2;
+    for on in [true, false] {
+        u.app.session.execute("view.rulers", &json!({"on": on})).unwrap();
+        u.frame(vec![]);
+        let offset = if on { crate::canvas::guides::RULER } else { 0. };
+        assert_eq!(u.app.ui.tab_hits[0].2, original.translate(vec2(0., offset)));
+    }
+}
+
+#[test]
+fn inset_current_page_menu_switches_without_leaving_layers() {
+    use crate::panel_width_tests::control;
+    use egui::accesskit::Role;
+    let mut s = Session::new();
+    let first = s.page().unwrap();
+    s.execute("page.add", &json!({})).unwrap();
+    let second = s.page().unwrap();
+    let name = |id| s.doc().unwrap().node(id).unwrap().name.clone();
+    let (current, target) = (name(second), name(first));
+    let mut u = crate::layers_drag_tests::Ui::new(s);
+    u.app.ui.title_bar = TitleBar::Inset;
+    for (role, label) in [(Role::Button, current), (Role::MenuItemCheckBox, target)] {
+        let at = control(&mut u, role, &label).expect("page control");
+        u.button(at, true);
+        u.button(at, false);
+        assert!(!u.app.ui.pages_open);
+    }
+    assert_eq!(u.app.session.page().unwrap(), first);
+}
+
+#[test]
+fn theme_button_stays_in_place_without_hover_or_window_focus_in_both_themes() {
+    use egui::accesskit::Role;
+    let mut u = crate::layers_drag_tests::Ui::new(Session::new());
+    u.app.ui.title_bar = TitleBar::Inset;
+    u.ctx.enable_accesskit();
+    u.frame(vec![]);
+    let mut previous = None;
+    for _ in 0..2 {
+        let dark = u.app.ui.dark;
+        for focused in [false, true] {
+            let out = u.frame_raw(RawInput { focused, events: vec![Event::PointerGone], ..Default::default() });
+            let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+            let (_, toggle) = nodes.iter().find(|(_, n)| n.role() == Role::Button && n.label() == Some("Toggle light/dark theme")).unwrap();
+            let bounds = toggle.bounds().unwrap();
+            let at = pos2((bounds.x0 + bounds.x1) as f32 / 2., (bounds.y0 + bounds.y1) as f32 / 2.);
+            assert!(at.x < u.app.ui.left_width && at.y < crate::tabs::STUDIO_HEIGHT);
+            if let Some(last) = previous {
+                assert_eq!(last, at);
+            }
+            previous = Some(at);
+        }
+        let at = previous.unwrap();
+        u.button(at, true);
+        u.button(at, false);
+        u.frame(vec![]);
+        assert_ne!(u.app.ui.dark, dark);
+    }
+}
+
+#[test]
+fn floating_toolbar_surfaces_share_top_and_bottom_edges_within_each_row() {
+    let mut u = crate::layers_drag_tests::Ui::new(Session::new());
+    u.app.ui.title_bar = TitleBar::Inset;
+    u.app.session.execute("file.new", &json!({"name":"Other"})).unwrap();
+    for _ in 0..20 {
+        u.frame(vec![]);
+    }
+    let out = u.frame_output(vec![]);
+    let t = crate::theme::Tokens::get(&u.ctx);
+    let tint = crate::glass::tint(t.panel);
+    let mut top = Vec::new();
+    let mut bottom = Vec::new();
+    // Frosted panels group the blurred background and the tinted face together.
+    let mut shapes: Vec<_> = out.shapes.iter().map(|s| &s.shape).collect();
+    while let Some(shape) = shapes.pop() {
+        if let egui::Shape::Vec(parts) = shape {
+            shapes.extend(parts);
+            continue;
+        }
+        let egui::Shape::Rect(r) = shape else { continue };
+        let rect = r.rect;
+        if r.fill == tint && rect.center().y > u.screen.y - 95. {
+            bottom.push(rect);
+        }
+        if (r.fill == tint || u.app.ui.tab_hits.iter().any(|(_, _, tab)| tab.center() == rect.center()))
+            && rect.center().y < crate::tabs::STUDIO_HEIGHT && rect.height() >= 32.
+        {
+            top.push(rect);
+        }
+    }
+    assert!(top.len() >= 5, "{top:?}");
+    assert_eq!(bottom.len(), 3, "{bottom:?}");
+    for row in [top, bottom] {
+        assert!(row.iter().all(|r| r.y_range() == row[0].y_range()), "{row:?}");
+    }
+}

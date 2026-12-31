@@ -310,21 +310,21 @@ fn dropping_layers_on_another_page_moves_them_there() {
     let p2 = id(u.app.session.execute("page.add", &json!({})).unwrap());
     u.app.session.execute("page.select", &json!({"id": p1})).unwrap();
     u.frame(vec![]);
-    // Find Page 2's row in the Pages list: the click that switches to it.
-    let mut at = None;
-    for y in (90..400).step_by(4) {
-        let p = Pos2::new(150.0, y as f32);
-        u.button(p, true);
-        u.button(p, false);
-        if u.app.session.page().unwrap() == p2 {
-            // Rows are 32 high: aim at the middle, past the hit tolerance at its edge.
-            at = Some(p + vec2(0.0, 12.0));
-            u.app.session.execute("page.select", &json!({"id": p1})).unwrap();
-            u.frame(vec![]);
-            break;
-        }
+    // Drop targets belong to the full Pages list, not the quick switcher.
+    use crate::panel_width_tests::control;
+    use egui::accesskit::Role;
+    if !u.app.ui.pages_open {
+        let pages = control(&mut u, Role::Button, "Pages").unwrap();
+        u.button(pages, true);
+        u.button(pages, false);
     }
-    let page_row = at.expect("page 2 row");
+    let name = u.app.session.doc().unwrap().node(p2).unwrap().name.clone();
+    let page_row = control(&mut u, Role::ListBoxOption, &name).expect("page 2 row");
+    u.button(page_row, true);
+    u.button(page_row, false);
+    assert_eq!(u.app.session.page().unwrap(), p2);
+    u.app.session.execute("page.select", &json!({"id": p1})).unwrap();
+    u.frame(vec![]);
     let r = u.row_at(rect);
     u.drag_to(r, page_row);
     u.button(page_row, false);

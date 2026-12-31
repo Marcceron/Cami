@@ -6,7 +6,7 @@ pub const MAX_CLIPBOARD_PNG_BYTES: usize = 256 * 1024 * 1024;
 /// Platform services the app crate provides (file dialogs, clipboard, URLs).
 pub trait Services {
     /// Native window controls follow the centre of the active inset title bar, in OS points.
-    fn align_window_buttons(&self, _center_y: f32) {}
+    fn align_window_buttons(&self, _left: f32, _center_y: f32) {}
 
     /// Where the in-app agent keeps `agents.json` (its providers and API keys): the app's
     /// settings folder on the desktop. `None` in the browser, which keeps no keys.

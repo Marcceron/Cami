@@ -41,17 +41,9 @@ fn click_label(u: &mut Ui, label: &str) {
     click(u, centre(n));
 }
 
-/// The presenter bar's Options button: it has no label, and sits right of Show comments.
+/// Open the icon button by its accessible name.
 pub(crate) fn open_options(u: &mut Ui) {
-    let all = nodes(u);
-    let comments = all.iter().find(|n| n.label() == Some("Show comments (Shift+C)")).unwrap().bounds().unwrap();
-    let options = all
-        .iter()
-        .filter(|n| n.role() == Role::Unknown && n.label().is_none())
-        .filter(|n| n.bounds().is_some_and(|b| b.y0 == comments.y0 && b.x0 > comments.x1))
-        .min_by(|a, b| a.bounds().unwrap().x0.total_cmp(&b.bounds().unwrap().x0))
-        .expect("the Options button");
-    click(u, centre(options));
+    click_label(u, "Options");
 }
 
 fn front_settings(u: &Ui) -> PrototypeSettings {
@@ -336,4 +328,30 @@ fn a_field_hidden_on_the_way_back_or_for_another_selection_stays_closed() {
     u.frames(3, Vec::new);
     assert!(!u.ctx.text_edit_focused(), "the field edited the card, not this selection");
     assert_eq!(u.app.session.selection(), vec![b]);
+}
+
+#[test]
+fn playback_icons_share_the_tab_row_and_preview_stays_aligned_in_design() {
+    let (mut u, a, ..) = setup();
+    u.app.ui.title_bar = crate::TitleBar::Inset;
+    u.run("proto.present", json!({"start": a}));
+    let all = nodes(&mut u);
+    let first = u.app.ui.tab_hits[0].2;
+    assert!((first.center().y - crate::tabs::STUDIO_HEIGHT / 2.).abs() <= 0.5, "pixel rounding");
+    let mut previous = 0.;
+    for label in ["Inspect", "Comments", "Options", "Restart", "Close"] {
+        let n = all.iter().find(|n| n.role() == Role::Button && n.label() == Some(label) && centre(n).x < first.left()).unwrap();
+        let at = centre(n);
+        assert_eq!(at.y, first.center().y);
+        assert!(at.x > previous);
+        previous = at.x;
+    }
+    open_options(&mut u);
+    assert!(egui::Popup::is_any_open(&u.ctx));
+    u.key(pos2(700., 500.), Key::Escape);
+    file_tab(&mut u);
+    u.frames(2, Vec::new);
+    assert!(u.app.ui.studio_chrome);
+    let (preview, _) = present_tab(&u, 1, 0);
+    assert_eq!(preview.y, u.app.ui.tab_hits[0].2.center().y);
 }

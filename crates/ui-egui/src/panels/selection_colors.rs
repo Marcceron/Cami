@@ -80,15 +80,23 @@ pub fn section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, ids: &[NodeId
     }
     let t = Tokens::get(ui.ctx());
     widgets::section_header(ui, tr("Selection colors"), &[], false);
-    // Bound the panel's height; a document with many distinct colors stays scrollable.
+    // Let the inspector own scrolling. Keep expansion through paint edits on the same selection.
+    const LIMIT: usize = 15;
+    let key = Id::unique("expanded_selection_colors");
+    let selection = Id::unique((uid, ids));
+    let expanded = ui.data(|d| d.get_temp::<Id>(key)) == Some(selection);
+    if !expanded || colors.len() <= LIMIT {
+        ui.data_mut(|d| d.remove::<Id>(key));
+    }
+    let count = if expanded { colors.len() } else { colors.len().min(LIMIT) };
     let scrub_key = Id::unique("selection_color_scrub");
     if !interacting {
         ui.data_mut(|d| d.remove::<OpacityScrub>(scrub_key));
     }
     let scrubbing = ui.data(|d| d.get_temp::<OpacityScrub>(scrub_key));
     ui.add_enabled_ui(!interacting || scrubbing.is_some(), |ui| {
-        egui::ScrollArea::vertical().id_salt("selection_colors_rows").max_height(240.0).show_rows(ui, 32.0, colors.len(), |ui, range| {
-            for group in &colors[range] {
+        ui.push_id("selection_colors_rows", |ui| {
+            for group in &colors[..count] {
                 ui.push_id((&group.targets, "selection_color"), |ui| {
                     crate::right::row(ui, 32.0, |ui| {
                         let linked_name = group
@@ -193,6 +201,18 @@ pub fn section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, ids: &[NodeId
                 });
             }
         });
+        if colors.len() > LIMIT {
+            let label = if expanded { "Ver menos" } else { "Ver más" };
+            if ui.add_sized([ui.available_width(), 28.], egui::Button::new(label)).clicked() {
+                ui.data_mut(|d| {
+                    if expanded {
+                        d.remove::<Id>(key);
+                    } else {
+                        d.insert_temp(key, selection);
+                    }
+                });
+            }
+        }
     });
     ui.add_space(8.0);
     widgets::separator(ui);
@@ -209,6 +229,7 @@ mod tests {
         ctx: egui::Context,
         app: FigApp,
         time: f64,
+        height: f32,
         modifiers: egui::Modifiers,
     }
 
@@ -221,7 +242,7 @@ mod tests {
                 ids.push(NodeId(value["id"].as_u64().unwrap()));
             }
             s.execute("select.set", &json!({"ids":ids})).unwrap();
-            let mut p = Self { ctx: egui::Context::default(), app: FigApp::new(s, Box::new(NoServices)), time: 0.0, modifiers: Default::default() };
+            let mut p = Self { ctx: egui::Context::default(), app: FigApp::new(s, Box::new(NoServices)), time: 0.0, height: 600., modifiers: Default::default() };
             crate::theme::install_fonts(&p.ctx, false, 0);
             crate::theme::apply(&p.ctx, crate::theme::Tokens::light());
             for _ in 0..3 {
@@ -234,7 +255,7 @@ mod tests {
             events.insert(0, Event::ModifiersChanged(self.modifiers));
             self.time += 1.0 / 60.0;
             let input = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(280.0, 600.0))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(280.0, self.height))),
                 time: Some(self.time),
                 events,
                 ..Default::default()
@@ -275,6 +296,38 @@ mod tests {
                 ]);
             }
         }
+    }
+
+    #[test]
+    fn selection_colors_expand_only_above_fifteen_and_collapse_on_selection_change() {
+        let (mut p, a, b) = Panel::new();
+        // This isolated panel has no parent inspector to scroll to the final button.
+        p.height = 900.;
+        let mut ids = vec![a, b];
+        for i in 1..=15 {
+            let color = format!("#12{i:02X}34");
+            let v = p.app.session.execute("shape.rectangle", &json!({"width":40,"height":40,"props":{"fill":color}})).unwrap();
+            ids.push(NodeId(v["id"].as_u64().unwrap()));
+        }
+        let check = |p: &mut Panel, count, label: &str| {
+            let rows = p.frame(vec![]);
+            assert_eq!(rows.iter().filter(|(s, _)| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())).count(), count);
+            let toggle = rows.iter().find(|(s, _)| s.starts_with("Ver "));
+            assert_eq!(toggle.map_or("", |(s, _)| s.as_str()), label, "{rows:?}");
+            toggle.map(|(_, pos)| *pos)
+        };
+        p.app.run("select.set", json!({"ids": &ids[..15]}));
+        check(&mut p, 15, "");
+        p.app.run("select.set", json!({"ids": &ids[..16]}));
+        let more = check(&mut p, 15, "Ver más").unwrap();
+        p.click(more);
+        let less = check(&mut p, 16, "Ver menos").unwrap();
+        p.click(less);
+        let more = check(&mut p, 15, "Ver más").unwrap();
+        p.click(more);
+        check(&mut p, 16, "Ver menos");
+        p.app.run("select.set", json!({"ids":ids}));
+        check(&mut p, 15, "Ver más");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! The floating bottom toolbar (UI3): tool groups with flyouts, comments, actions.
 
-use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use figcraft_engine::ToolId;
 use figcraft_engine::vectoredit::VTool;
 use serde_json::json;
@@ -318,9 +318,9 @@ fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: 
     if !board {
         let logo = row.place(Rect::from_center_size(pos2(rect.left() - 78., cy), vec2(40., 40.)));
         let menu = row.place(Rect::from_center_size(pos2(rect.left() - 34., cy), vec2(50., 34.)));
-        let modes = logo.union(menu).expand2(vec2(2., 0.));
-        crate::glass::shadow(ui.painter(), modes, 20, t.shadow);
-        ui.painter().rect_filled(modes, 20, crate::glass::tint(t.panel));
+        let modes = logo.union(menu).expand2(vec2(2., 0.)).with_min_y(rect.top()).with_max_y(rect.bottom());
+        crate::glass::shadow(ui.painter(), modes, 24, t.shadow);
+        ui.painter().rect_filled(modes, 24, crate::glass::tint(t.panel));
         mode_switcher(app, ui, menu, t);
         let resp = ui.interact(logo, ui.scope_id().with("main_menu_logo"), Sense::click()).tip(tr("Main menu"));
         if resp.clicked() {
@@ -337,12 +337,13 @@ fn main_toolbar(app: &mut FigApp, ui: &mut Ui, canvas: Rect, t: &Tokens, board: 
             ui.painter().rect_filled(logo, 20, t.hover);
         }
         icons::paint(ui.painter(), glyph_rect(logo), Icon::Logo, t.icon);
-        let settings = row.place(Rect::from_center_size(pos2(rect.right() + 28., cy), vec2(40., 40.)));
+        let settings = row.place(Rect::from_center_size(pos2(rect.right() + 8. + rect.height() / 2., cy), Vec2::splat(rect.height())));
         if canvas.contains_rect(settings) {
-            crate::glass::shadow(ui.painter(), settings, 20, t.shadow);
-            ui.painter().rect_filled(settings, 20, crate::glass::tint(t.panel));
+            crate::glass::shadow(ui.painter(), settings, 24, t.shadow);
+            ui.painter().rect_filled(settings, 24, crate::glass::tint(t.panel));
             let resp = ui.interact(settings, ui.scope_id().with("agent_spark"), Sense::click()).tip(tr("Agent"));
-            icons::phosphor::symbol(ui.painter(), settings.shrink(9.), '\u{e6a2}', if resp.hovered() { t.accent_text } else { t.icon }, false);
+            let glyph = Rect::from_center_size(settings.center(), Vec2::splat(22.));
+            icons::phosphor::symbol(ui.painter(), glyph, '\u{e6a2}', if resp.hovered() { t.accent_text } else { t.icon }, false);
             if resp.clicked() {
                 #[cfg(not(target_arch = "wasm32"))]
                 {

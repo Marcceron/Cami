@@ -382,6 +382,8 @@ pub struct Presenter {
     /// The page area in view and the pixel scale it was drawn at last frame: a change is motion,
     /// which the detail waits out.
     last_view: Option<(figcraft_geom::Rect, f64)>,
+    /// Space next to Home reserved for playback controls in this frame.
+    pub(crate) action_strip: Option<(Rect, egui::LayerId)>,
     /// Small current-screen preview in the full-window bar, cached until its content changes.
     bar_thumb: Option<(NodeId, usize, egui::TextureHandle)>,
     arrived: f64,
@@ -499,6 +501,7 @@ impl Presenter {
             detail_asked: None,
             detail_worker: None,
             last_view: None,
+            action_strip: None,
             bar_thumb: None,
             arrived: -1.0,
             delays_fired: HashSet::new(),

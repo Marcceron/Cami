@@ -35,6 +35,7 @@ struct Pending {
     /// Another window has the focus (the system's controllers go to the focused one).
     unfocused: bool,
     shapes: Vec<ClippedShape>,
+    buttons: Vec<(String, Pos2)>,
 }
 
 #[derive(Clone, Default)]
@@ -44,6 +45,7 @@ impl Second {
     /// Draws other windows the way the desktop app does: each immediate viewport runs a pass of
     /// its own with its own input.
     fn install(u: &Ui) -> Self {
+        // AccessKit forces embedded viewports. Read the actual icon hit boxes instead.
         u.ctx.set_embed_viewports(false);
         let second = Second::default();
         let state = second.clone();
@@ -57,7 +59,13 @@ impl Second {
             let events = if close { vec![ViewportEvent::Close] } else { vec![] };
             input.viewports.insert(id, ViewportInfo { events, focused: Some(focused), ..Default::default() });
             let mut draw = viewport.viewport_ui_cb;
-            let mut out = ctx.run_ui(input, |ui| draw(ui));
+            let mut out = ctx.run_ui(input, |ui| {
+                draw(ui);
+                state.0.lock().unwrap().buttons = ["Comments", "Close", "Options"].into_iter().filter_map(|label| {
+                    let id = egui::Id::unique(("pbar", ui.ctx().viewport_id(), false, label));
+                    ui.ctx().read_response(id).map(|r| (label.to_owned(), r.rect.center()))
+                }).collect();
+            });
             out.textures_delta.clear();
             state.0.lock().unwrap().shapes = out.shapes;
         });
@@ -82,11 +90,15 @@ impl Second {
         self.frame(u, vec![]);
     }
 
-    /// Clicks the text `label` painted in the second window.
+    /// Clicks a labelled control or painted menu entry in the second window.
     fn click_label(&self, u: &mut Ui, label: &str) {
         self.frame(u, vec![]);
-        let at = self.painted(label).unwrap_or_else(|| panic!("no {label:?} painted"));
+        let at = self.button_at(label).or_else(|| self.painted(label)).unwrap_or_else(|| panic!("no {label:?} painted"));
         self.click(u, at);
+    }
+
+    fn button_at(&self, label: &str) -> Option<Pos2> {
+        self.0.lock().unwrap().buttons.iter().find(|(name, _)| name == label).map(|(_, at)| *at)
     }
 
     /// Where the second window last painted the text `label`.
@@ -331,7 +343,7 @@ fn the_window_comments_on_its_own_file_apart_from_the_editor() {
     let (mut u, second, ..) = in_window();
     u.run("file.new", json!({}));
     let front = u.app.session.ds().unwrap().uid;
-    assert!(second.painted("Comments").is_some(), "the window's bar has the comment mode");
+    assert!(second.button_at("Comments").is_some(), "the window's bar has the comment mode");
     second.key(&mut u, Key::C);
     assert_eq!(window(&u)["comments"], json!(true), "C turns it on in the window");
     second.click(&mut u, SIZE.center());
@@ -364,8 +376,10 @@ fn a_tab_whose_file_closed_offers_no_window() {
     u.app.handle_ui_requests();
     u.frames(2, Vec::new);
     assert!(presenting(&u), "the presentation plays on without its file");
-    let options = painted(&mut u, "Options");
-    click(&mut u, options);
+    u.frame(vec![]);
+    let id = egui::Id::unique(("pbar", u.ctx.viewport_id(), false, "Options"));
+    let at = u.ctx.read_response(id).expect("Options").rect.center();
+    click(&mut u, at);
     assert!(painted_maybe(&mut u, "Hide UI").is_some(), "the Options menu is open");
     assert!(painted_maybe(&mut u, "Open in new window").is_none(), "a window could not follow a closed file");
     assert!(window(&u).is_null());
@@ -378,8 +392,10 @@ fn a_presentation_tab_moves_into_a_window_from_its_options() {
     u.ctx.set_embed_viewports(false);
     u.run("proto.present", json!({"start": b}));
     assert!(presenting(&u));
-    let options = painted(&mut u, "Options");
-    click(&mut u, options);
+    u.frame(vec![]);
+    let id = egui::Id::unique(("pbar", u.ctx.viewport_id(), false, "Options"));
+    let at = u.ctx.read_response(id).expect("Options").rect.center();
+    click(&mut u, at);
     let item = painted(&mut u, "Open in new window");
     click(&mut u, item);
     assert!(!presenting(&u), "the tab closed back to the editor");

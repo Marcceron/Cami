@@ -726,7 +726,7 @@ pub(crate) fn remembering(last: Arc<Mutex<Option<PathBuf>>>, pick: DialogFuture,
 
 impl Services for Desktop {
     #[cfg(target_os = "macos")]
-    fn align_window_buttons(&self, center_y: f32) {
+    fn align_window_buttons(&self, left: f32, center_y: f32) {
         use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
         let Some(mtm) = objc2_foundation::MainThreadMarker::new() else { return };
         let Some(window) = NSApplication::sharedApplication(mtm).keyWindow() else { return };
@@ -748,7 +748,8 @@ impl Services for Desktop {
         let top = if root.isFlipped() { bounds.origin.y } else { bounds.origin.y + bounds.size.height };
         let target = top + sign * f64::from(center_y);
         let dy = target - (button.origin.y + button.size.height / 2.);
-        if dy.abs() < 0.25 || dy.abs() > 64. {
+        let dx = bounds.origin.x + f64::from(left) - button.origin.x;
+        if (dy.abs() < 0.25 && dx.abs() < 0.25) || dy.abs() > 64. || dx.abs() > 64. {
             return;
         }
         let children = root.subviews();
@@ -756,6 +757,7 @@ impl Services for Desktop {
             let bar = children.objectAtIndex(i);
             if close.isDescendantOf(&bar) && zoom.isDescendantOf(&bar) && !content.isDescendantOf(&bar) {
                 let mut origin = bar.frame().origin;
+                origin.x += dx;
                 origin.y += dy;
                 bar.setFrameOrigin(origin);
                 let aligned = root.convertRect_fromView(close.bounds(), Some(&close));

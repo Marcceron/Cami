@@ -689,6 +689,7 @@ pub fn show(app: &mut FigApp, ui: &mut Ui, worker: &mut Worker) {
     } else {
         0.
     };
+    let header = if app.ui.floating_tabs && app.session.ds().is_ok_and(|d| d.view.rulers) { header + guides::RULER } else { header };
     let area = rect.with_min_y((rect.top() + header).min(rect.bottom()));
     let banners = area.with_min_y(area.top() + crate::live::connection_banner(app, &ctx, area));
     crate::live::spotlight_banner(app, &ctx, banners);

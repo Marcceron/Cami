@@ -15,7 +15,7 @@ use crate::FigApp;
 use crate::theme::semibold;
 
 /// Ruler thickness (matches the canvas rulers).
-const RULER: f32 = 20.0;
+pub(crate) const RULER: f32 = 20.0;
 const GUIDE: Color32 = Color32::from_rgb(0xF2, 0x48, 0x22);
 
 #[derive(Clone, Copy, Debug)]

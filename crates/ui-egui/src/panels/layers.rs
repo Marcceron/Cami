@@ -119,33 +119,27 @@ pub(crate) fn navigation(app: &mut FigApp, ui: &mut Ui, strip: Option<Rect>) -> 
         Rect::from_center_size(pos2(x, bar.center().y), Vec2::splat(32.))
     };
     if let Some(bar) = strip {
-        crate::glass::shadow(ui.painter(), bar, 18, t.shadow);
-        ui.painter().rect_filled(bar, CornerRadius::same(18), crate::glass::tint(t.panel));
+        crate::glass::shadow(ui.painter(), bar, 20, t.shadow);
+        ui.painter().rect_filled(bar, CornerRadius::same(20), crate::glass::tint(t.panel));
     }
     let compact = app.ui.studio_chrome && strip.is_some();
-    let lr = if compact {
-        Rect::from_center_size(pos2(r.left() + 94., r.center().y), Vec2::splat(32.))
-    } else if strip.is_some() {
-        cell(0)
-    } else {
-        Rect::from_center_size(pos2(r.center().x, y + 16.0), vec2(36.0, 32.0))
-    };
-    let lresp = ui.interact(lr, ui.scope_id().with("rail_menu"), Sense::click()).tip(tr("Main menu"));
-    let rail_open = app.ui.main_menu && app.ui.toolbar_menu_anchor.is_none();
-    if lresp.hovered() || rail_open {
-        ui.painter().rect_filled(lr, CornerRadius::same(6), t.hover);
-    }
-    if !compact || ui.rect_contains_pointer(Rect::from_min_size(r.min, vec2(app.ui.left_width, r.height()))) || rail_open || lresp.has_focus()
-    {
+    let mut focused = false;
+    if !compact {
+        let lr = if strip.is_some() { cell(0) } else { Rect::from_center_size(pos2(r.center().x, y + 16.0), vec2(36.0, 32.0)) };
+        let lresp = ui.interact(lr, ui.scope_id().with("rail_menu"), Sense::click()).tip(tr("Main menu"));
+        let rail_open = app.ui.main_menu && app.ui.toolbar_menu_anchor.is_none();
+        if lresp.hovered() || rail_open {
+            ui.painter().rect_filled(lr, CornerRadius::same(6), t.hover);
+        }
         icons::paint(ui.painter(), Rect::from_center_size(lr.center(), vec2(18.0, 18.0)), Icon::Logo, t.icon);
-    }
-    let mut focused = lresp.has_focus();
-    if lresp.clicked() {
-        app.ui.main_menu = !rail_open;
-        app.ui.toolbar_menu_anchor = None;
-    }
-    if app.ui.main_menu && app.ui.toolbar_menu_anchor.is_none() {
-        a11y::popup(&mut app.ui.nav, lresp.id, crate::menus::main_menu_id());
+        focused = lresp.has_focus();
+        if lresp.clicked() {
+            app.ui.main_menu = !rail_open;
+            app.ui.toolbar_menu_anchor = None;
+        }
+        if app.ui.main_menu && app.ui.toolbar_menu_anchor.is_none() {
+            a11y::popup(&mut app.ui.nav, lresp.id, crate::menus::main_menu_id());
+        }
     }
     y += 44.0;
     if strip.is_none() {
@@ -568,6 +562,8 @@ pub(crate) fn branch_header(app: &mut FigApp, ui: &mut Ui, head: Rect, rtl: bool
     }
 }
 
+pub(crate) const PAGES_INSET: f32 = 16.;
+
 /// Draw the page list with open/search/add controls, filtering, selection, rename,
 /// reorder/drag and layer drop-to-page; Dev Mode allows opening pages but blocks mutations.
 fn pages(app: &mut FigApp, ui: &mut Ui) {
@@ -589,7 +585,7 @@ fn pages(app: &mut FigApp, ui: &mut Ui) {
     }
     ui.painter().hline(hr.left() + 12. ..=hr.right() - 12., hr.bottom(), Stroke::new(1., t.sidebar_divider()));
     let start = if rtl { Align2::RIGHT_CENTER } else { Align2::LEFT_CENTER };
-    ui.painter().text(pos2(fx(hr.min.x + 16.0), hr.center().y), start, tr("Pages"), semibold(11.0), t.text);
+    ui.painter().text(pos2(fx(hr.min.x + PAGES_INSET), hr.center().y), start, tr("Pages"), semibold(11.0), t.text);
     let layers_rect = Rect::from_center_size(pos2(fx(hr.left() + 104.), hr.center().y), vec2(58., 22.));
     let l = ui.interact(layers_rect, ui.scope_id().with("layers_tab"), Sense::click());
     a11y::tab(&l, tr("Layers"), !app.ui.pages_open);
@@ -641,7 +637,7 @@ fn pages(app: &mut FigApp, ui: &mut Ui) {
                 ui.scope_id().with("current_page"),
                 Sense::click(),
             );
-            a11y::button(&btn, &page.name);
+            a11y::menu_button(&btn, &page.name, a11y::menu_open(&btn));
             ui.painter().rect_filled(btn.rect, 9, t.field);
             crate::bidi::paint_name_from(ui.painter(), pos2(fx(hr.left() + 36.), r.center().y), rtl, &page.name, regular(12.), t.text, w - 104.);
             icons::paint(ui.painter(), Rect::from_center_size(pos2(fx(hr.right() - 58.), r.center().y), vec2(14., 14.)), Icon::Chevron, t.icon);
@@ -655,8 +651,27 @@ fn pages(app: &mut FigApp, ui: &mut Ui) {
             if crate::widgets::icon_button_at(ui, ui.scope_id().with("collapse_tree"), collapse, Icon::FitContents, tr("Collapse layers")) {
                 collapse_all(app);
             }
-            if btn.clicked() {
-                app.ui.pages_open = true;
+            let mut selected = None;
+            if let Ok(ds) = app.session.ds() {
+                crate::right::menu_popup(&btn).show(|ui| {
+                    egui::ScrollArea::vertical().max_height(400.).show(ui, |ui| {
+                        for &id in &ds.doc.pages {
+                            if ds.doc.is_divider(id) {
+                                ui.separator();
+                            } else if let Some(item) = ds.doc.node(id)
+                                && crate::right::menu_check(ui, id == ds.page, &item.name, "")
+                            {
+                                if id != ds.page {
+                                    selected = Some(id);
+                                }
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+            }
+            if let Some(id) = selected {
+                app.run("page.select", json!({"id": id}));
             }
         }
         return;
@@ -1785,18 +1800,15 @@ fn layers(app: &mut FigApp, ui: &mut Ui) {
             let rr = r.shrink2(vec2(8.0, 0.0));
             // Inset the artwork without moving the eye, lock or drag targets.
             let card = rr.shrink2(vec2(3., 0.));
-            // A section starts at a page-level container. Search results are flat.
+            // Only the last visible descendant of an expanded root needs a boundary.
             let container = matches!(n.kind, NodeKind::Frame | NodeKind::Group);
-            if filter.is_empty() && i > 0 && row.depth == 0 && container {
-                let prev = &rows[i - 1];
-                if prev.depth > 0 || doc.node(prev.id).is_some_and(|p| matches!(p.kind, NodeKind::Frame | NodeKind::Group)) {
-                    let range = if rtl {
-                        left + viewport.left()..=left + viewport.right() - 12.
-                    } else {
-                        left + viewport.left() + 12. ..=left + viewport.right()
-                    };
-                    ui.painter().hline(range, r.top() - (pitch - ROW) * 0.5, Stroke::new(1., t.sidebar_divider()));
-                }
+            if filter.is_empty() && i > 0 && row.depth == 0 && rows[i - 1].depth > 0 {
+                let range = if rtl {
+                    left + viewport.left()..=left + viewport.right() - 12.
+                } else {
+                    left + viewport.left() + 12. ..=left + viewport.right()
+                };
+                ui.painter().hline(range, r.top() - (pitch - ROW) * 0.5, Stroke::new(1., t.sidebar_divider()));
             }
             let bg = hierarchy_bg(&roots, i - roots_start, card, pitch - ROW);
             let in_selected = !selected && bg.is_some();

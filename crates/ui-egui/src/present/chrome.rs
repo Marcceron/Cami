@@ -215,6 +215,9 @@ fn full(app: &mut FigApp, ui: &mut Ui, pres: &mut Presenter, host: Host) -> Opti
     let ctx = ui.ctx().clone();
     let now = ctx.input(|i| i.time);
     let Host { live, view_only, window, pop, owner } = host;
+    if window || view_only {
+        pres.action_strip = None;
+    }
     // Escape with a menu open (Options, the flows, the devices) closes the menu, not the
     // presentation.
     let menu_open = egui::Popup::is_any_open(&ctx);
@@ -246,7 +249,10 @@ fn full(app: &mut FigApp, ui: &mut Ui, pres: &mut Presenter, host: Host) -> Opti
             .frame(egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)))
             .show(ui, |ui| inspect_panel(app, ui, pres));
     }
-    let chrome = Chrome { keys: !typing, view_only, pop: pop.then_some(false), ..FULL };
+    // Keep the same total height above the prototype as the compact two-row header.
+    let tall_tabs = !window && !view_only && app.ui.title_bar != crate::TitleBar::Custom && ctx.content_rect().width() >= crate::state::NARROW_WIDTH;
+    let bar_h = if tall_tabs { FULL.bar_h - (tabs::STUDIO_HEIGHT - tabs::HEIGHT) } else { FULL.bar_h };
+    let chrome = Chrome { bar_h, keys: !typing, view_only, pop: pop.then_some(false), ..FULL };
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
         action = player(pres, ui, ui.max_rect(), now, chrome).or(action);
     });
