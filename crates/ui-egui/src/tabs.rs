@@ -343,7 +343,10 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                 match tab_gesture(ui, &resp, rect, several) {
                     Some(TabGesture::Detach(p)) => detach = Some((i, Some(p))),
                     Some(TabGesture::Drop(x)) => dropped = Some((i, fx(x))),
-                    Some(TabGesture::Drag(p)) => dragging = Some((i, p)),
+                    Some(TabGesture::Drag(p)) => {
+                        drag_badge(ui, &t, p, rect, several, name, icons::file_mark(d.doc.kind));
+                        dragging = Some((i, p));
+                    }
                     None => {}
                 }
                 let pinned = app.ui.pinned_docs.contains(&d.uid);
@@ -428,7 +431,7 @@ pub fn tab_bar(app: &mut FigApp, ui: &mut Ui) {
                 visible.iter().copied().filter(|(i, _)| pinned(*i) == pinned(from)).collect::<Vec<_>>()
             };
             if let Some((from, p)) = dragging
-                && (rect.min.y - 12.0..=rect.max.y + 12.0).contains(&p.y)
+                && on_strip(ui, rect, p)
                 && let Some((_, at)) = tab_drop_position(&group(from), from, fx(p.x))
             {
                 ui.painter().line_segment([pos2(fx(at), rect.min.y + 5.0), pos2(fx(at), rect.max.y - 5.0)], Stroke::new(3.0, crate::theme::ACCENT));
@@ -783,19 +786,98 @@ enum TabGesture {
     Drag(egui::Pos2),
 }
 
+fn tab_capture(viewport: egui::ViewportId) -> egui::Id {
+    egui::Id::unique(("tab_capture", viewport))
+}
+
+/// After CursorLeft, winit may omit the button release because it has no local
+/// cursor position. Only sample the native pointer for a captured tab outside.
+pub fn recover_tab_release(ctx: &egui::Context, raw: &mut egui::RawInput, sample: impl FnOnce() -> Option<(egui::Pos2, bool)>) {
+    use egui::{Event, PointerButton};
+    let key = tab_capture(raw.viewport_id);
+    if !ctx.data(|d| d.get_temp::<bool>(key).unwrap_or(false)) {
+        return;
+    }
+    let mut outside = ctx.input(|i| i.pointer.latest_pos().is_none());
+    for event in &raw.events {
+        match event {
+            Event::PointerButton { button: PointerButton::Primary, .. } | Event::WindowFocused(false) => {
+                ctx.data_mut(|d| d.remove::<bool>(key));
+                return;
+            }
+            Event::PointerGone => outside = true,
+            Event::PointerMoved(_) => outside = false,
+            _ => {}
+        }
+    }
+    if outside && let Some((pos, down)) = sample() {
+        ctx.data_mut(|d| d.insert_temp(key.with("outside"), pos));
+        if down {
+            ctx.request_repaint_after_for(std::time::Duration::from_millis(16), raw.viewport_id);
+        } else {
+            ctx.data_mut(|d| d.remove::<bool>(key));
+            raw.events.push(Event::PointerMoved(pos));
+            raw.events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: ctx.input(|i| i.modifiers) });
+            raw.events.push(Event::PointerGone);
+        }
+    }
+}
+
+fn on_strip(ui: &Ui, bar: Rect, pos: egui::Pos2) -> bool {
+    bar.expand(12.).contains(pos) && ui.ctx().content_rect().contains(pos)
+}
+
+// Paint above the canvas without registering a hit target. Once outside,
+// keep the badge visible on the edge nearest the pointer.
+fn drag_badge(ui: &Ui, t: &Tokens, pos: egui::Pos2, bar: Rect, several: bool, name: &str, icon: Icon) {
+    let ctx = ui.ctx();
+    let detach = several && !on_strip(ui, bar, pos);
+    let screen = ctx.content_rect().shrink(8.);
+    let size = vec2(202., if detach { 54. } else { 38. }).min(screen.size());
+    if size.x < 60. || size.y < 30. {
+        return;
+    }
+    let origin = Rect::from_min_max(screen.min, screen.max - size).clamp(pos + vec2(12., 14.));
+    let face = Rect::from_min_size(origin, size);
+    let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("dragged_tab")));
+    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    crate::glass::shadow(&paint, face, 16, t.shadow);
+    paint.rect_filled(face, 16, t.panel);
+    let accent = if detach { crate::theme::ACCENT } else { t.icon };
+    paint.rect_stroke(face, 16, Stroke::new(1., accent), egui::StrokeKind::Inside);
+    let center = face.left_center();
+    icons::paint(&paint, Rect::from_center_size(center + vec2(21., 0.), Vec2::splat(18.)), icon, accent);
+    crate::bidi::paint_name_from(&paint, center + vec2(39., if detach { -9. } else { 0. }), false, name, regular(12.), t.text, size.x - 50.);
+    if detach {
+        paint.text(center + vec2(39., 9.), Align2::LEFT_CENTER, tr("Open in new window"), regular(11.), t.text_secondary);
+    }
+}
+
 /// The drag on a tab body `resp` in the tab bar `rect`, if any.
 fn tab_gesture(ui: &Ui, resp: &egui::Response, rect: Rect, several: bool) -> Option<TabGesture> {
+    if several && resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed()) {
+        let key = tab_capture(ui.ctx().viewport_id());
+        ui.ctx().data_mut(|d| {
+            d.remove::<egui::Pos2>(key.with("outside"));
+            d.insert_temp(key, true);
+        });
+    }
     if !(resp.dragged() || resp.drag_stopped()) {
         return None;
     }
-    let p = ui.input(|inp| inp.pointer.latest_pos())?;
+    let p = ui.input(|inp| inp.pointer.interact_pos()).or_else(|| {
+        let key = tab_capture(ui.ctx().viewport_id());
+        ui.ctx().data(|d| d.get_temp::<egui::Pos2>(key.with("outside")))
+    })?;
     if !resp.drag_stopped() {
         return Some(TabGesture::Drag(p));
     }
-    if several && (p.y - rect.center().y).abs() > HEIGHT * 2.0 {
-        Some(TabGesture::Detach(p))
-    } else if (rect.min.y - 12.0..=rect.max.y + 12.0).contains(&p.y) {
+    // Keep a small tolerance for horizontal reordering. Beyond it, detach
+    // on either axis, including releases just outside the native window.
+    if on_strip(ui, rect, p) {
         Some(TabGesture::Drop(p.x))
+    } else if several {
+        Some(TabGesture::Detach(p))
     } else {
         None
     }
@@ -1032,6 +1114,9 @@ fn present_tab(
     let sense = Sense::click_and_drag();
     let resp = ui.interact(body_r, ui.scope_id().with(("presentation_tab", tab.id)), sense).tip(tr("Present"));
     let gesture = tab_gesture(ui, &resp, bar, detachable);
+    if let Some(TabGesture::Drag(p)) = gesture {
+        drag_badge(ui, t, p, bar, detachable, &label, Icon::Play);
+    }
     let mut pop = matches!(gesture, Some(TabGesture::Detach(_)));
     if detachable {
         crate::right::context_popup(&resp).show(|ui| {

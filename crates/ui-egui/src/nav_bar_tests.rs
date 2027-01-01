@@ -246,3 +246,19 @@ fn floating_tabs_pass_gaps_to_the_canvas_but_buttons_keep_the_click() {
     click(&mut u, point);
     assert!(u.app.session.tool.pen.is_some(), "the transparent gap edits the canvas");
 }
+
+#[test]
+fn layout_plus_creates_auto_layout_beside_fit_and_grid() {
+    let mut s = Session::new();
+    s.execute("frame.create", &json!({"width": 300, "height": 100})).unwrap();
+    let doc = s.doc().unwrap();
+    let id = doc.node(doc.pages[0]).unwrap().children[0];
+    s.execute("select.set", &json!({"ids":[id]})).unwrap();
+    let mut u = ui_with(s, false);
+    u.app.ui.title_bar = crate::TitleBar::Inset;
+    let grid = control(&mut u, Role::Button, "Create grid").unwrap();
+    let add = control(&mut u, Role::Button, "Add auto layout").unwrap();
+    assert!(add.x > grid.x && add.y == grid.y);
+    click(&mut u, add);
+    assert!(u.app.session.doc().unwrap().node(id).unwrap().layout.is_some());
+}

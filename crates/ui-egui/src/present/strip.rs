@@ -2,6 +2,7 @@
 //! Input still uses the scrolled document. Only moving frames use this surface.
 use super::{Affine, Color32, NodeId, PaintKind, Presenter, Rect, ScrollPosition, Scroller, detail, layout::Layout, pos2};
 use figcraft_color::BlendMode;
+use std::sync::Arc;
 
 pub(super) struct Strip {
     pub rev: u64,
@@ -18,6 +19,20 @@ struct Surface {
     height: f64,
     worker: detail::DetailWorker,
     texture: Option<egui::TextureHandle>,
+    header: Option<Header>,
+    foreground: Option<Arc<figcraft_doc::Document>>,
+}
+
+struct Header {
+    id: NodeId,
+    origin: (f64, f64),
+    width: f64,
+    height: f64,
+    kind: Patch,
+
+    source: Option<Arc<egui::ColorImage>>,
+    texture: Option<egui::TextureHandle>,
+    last_move: Option<f64>,
 }
 
 fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64, f64)) -> Option<Surface> {
@@ -50,6 +65,7 @@ fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64
     }
     let mut doc = l.disp.clone();
     let mut fixed = vec![];
+    let mut header = None;
     for run in l.disp.paint_runs(n) {
         for &c in &n.children[run] {
             let child = l.disp.node(c)?;
@@ -65,17 +81,72 @@ fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64
                     // Backdrop effects and blend modes need the pixels underneath.
                     for layer in l.disp.subtree(c) {
                         let m = l.disp.node(layer)?;
-                        if !matches!(m.blend, BlendMode::Normal | BlendMode::PassThrough)
-                            || m.effects
-                                .iter()
-                                .any(|e| matches!(e.kind, figcraft_doc::EffectKind::BackgroundBlur(_) | figcraft_doc::EffectKind::Glass(_)))
+                        let blend = !matches!(m.blend, BlendMode::Normal | BlendMode::PassThrough);
+                        if !blend && !figcraft_render::backdrop::has_effects(m) {
+                            continue;
+                        }
+                        let [a, b, d, e, x0, y0] = m.transform.as_coeffs();
+                        if layer != c
+                            || !fixed.is_empty()
+                            || header.is_some()
+                            || [a, b, d, e] != [1., 0., 0., 1.]
+                            || x0 < 0.
+                            || y0 < 0.
+                            || x0 + m.width > n.width
+                            || y0 + m.height > n.height
+                            || !l.disp.color_profile.is_srgb()
                         {
                             return None;
                         }
+                        let kind = if blend {
+                            // Cache a single isolated source, then blend just its footprint.
+                            if !m.children.is_empty()
+                                || !m.strokes.is_empty()
+                                || !m.effects.is_empty()
+                                || !matches!(m.kind, figcraft_doc::NodeKind::Rectangle | figcraft_doc::NodeKind::Frame)
+                            {
+                                return None;
+                            }
+                            Patch::Blend(None)
+                        } else {
+                            if m.opacity != 1.
+                                || m.effects.len() != 1
+                                || !(m.kind.is_frame_like() || matches!(m.kind, figcraft_doc::NodeKind::Rectangle))
+                            {
+                                return None;
+                            }
+                            match &m.effects.first()?.kind {
+                                figcraft_doc::EffectKind::BackgroundBlur(b)
+                                    if !b.is_progressive()
+                                        && b.max_radius() >= 12.
+                                        && m.transform == Affine::IDENTITY
+                                        && m.width == n.width
+                                        && m.corners.radii == [0.; 4] =>
+                                {
+                                    Patch::Uniform(b.max_radius())
+                                }
+                                _ => Patch::Backdrop,
+                            }
+                        };
+                        header = Some(Header {
+                            id: c,
+                            origin: (x0, y0),
+                            width: m.width,
+                            height: m.height,
+                            kind,
+                            source: None,
+                            texture: None,
+                            last_move: None,
+                        });
                     }
-                    fixed.push(c);
+                    if !header.as_ref().is_some_and(|h| h.id == c && matches!(h.kind, Patch::Blend(_))) {
+                        fixed.push(c);
+                    }
                     doc.node_mut(c)?.visible = false;
                 }
+                // The strip draws all fixed layers last. If a scrolling layer
+                // covers one, preserve paint order and its backdrop in one render.
+                ScrollPosition::Scrolls if child.visible && (!fixed.is_empty() || header.is_some()) => return None,
                 ScrollPosition::Scrolls => doc.node_mut(c)?.transform = Affine::translate((x, y)) * child.transform,
             }
         }
@@ -84,7 +155,17 @@ fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64
     doc.node_mut(id)?.height = height;
     let mut worker = detail::DetailWorker::new(ctx);
     worker.submit(detail::Ask { doc, id, rect, scale, time: 0. });
-    Some(Surface { fixed, width, height, worker, texture: None })
+    // Never shade glass twice. Keep the sharp artwork independent of the backdrop.
+    let foreground = if let Some(h) = &header
+        && !matches!(h.kind, Patch::Blend(_))
+    {
+        let mut clean = l.disp.clone();
+        clean.node_mut(h.id)?.effects.clear();
+        Some(Arc::new(clean))
+    } else {
+        None
+    };
+    Some(Surface { fixed, width, height, worker, texture: None, header, foreground })
 }
 
 pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, l: &Layout, px: f64, now: f64) -> bool {
@@ -104,10 +185,15 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
     if let Some(answer) = surface.worker.poll()
         && let Some(image) = answer.image
     {
+        let image = Arc::new(image);
+        if let Some(header) = surface.header.as_mut() {
+            header.source = Some(image.clone());
+        }
         surface.texture = Some(ctx.load_texture("prototype-scroll", image, egui::TextureOptions::LINEAR));
     }
     let Some(texture) = &surface.texture else { return false };
-    if !moved
+    let settling = surface.header.as_ref().and_then(|h| h.last_move).is_some_and(|at| now - at < 0.12);
+    if (!moved && !settling)
         || x < 0.
         || x + f64::from(l.screen.width()) / l.scale > surface.width + 0.01
         || y < 0.
@@ -118,8 +204,27 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
     let tex = texture.id();
     let width = surface.width;
     let height = surface.height;
+    let blur = if let Some(header) = surface.header.as_mut() {
+        if moved {
+            let viewport = (f64::from(l.screen.width()) / l.scale, f64::from(l.screen.height()) / l.scale);
+            let Some(patch) = header.sample(&l.disp, (width, height), viewport, (x, y), px) else { return false };
+            if let Some(texture) = header.texture.as_mut() {
+                texture.set(patch, egui::TextureOptions::LINEAR);
+            } else {
+                header.texture = Some(ctx.load_texture("scroll-backdrop", patch, egui::TextureOptions::LINEAR));
+            }
+            header.last_move = Some(now);
+        }
+        header.texture.as_ref().map(|tex| (tex.id(), header.origin, header.width, header.height))
+    } else {
+        None
+    };
+    let surface_move = surface.header.as_ref().and_then(|h| h.last_move);
     let fixed = surface.fixed.clone();
-    let Some(top) = fixed.iter().map(|&c| p.texture(ctx, &l.disp, c, px, now)).collect::<Option<Vec<_>>>() else { return false };
+    let foreground = surface.foreground.clone();
+    let Some(top) = fixed.iter().map(|&c| p.texture(ctx, foreground.as_deref().unwrap_or(&l.disp), c, px, now)).collect::<Option<Vec<_>>>() else {
+        return false;
+    };
     let clip = painter.with_clip_rect(l.screen.intersect(l.clip));
     let mut r = l.screen;
     r.min.x -= (x * l.scale) as f32;
@@ -128,10 +233,224 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
     r.max.y = r.min.y + (height * l.scale) as f32;
     let uv = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
     clip.image(tex, r, uv, Color32::WHITE);
+    if let Some((id, (left, top), w, h)) = blur {
+        let v = |x: f64, y: f64| egui::vec2((x * l.scale) as f32, (y * l.scale) as f32);
+        let rect = Rect::from_min_size(l.screen.min + v(left, top), v(w, h));
+        clip.image(id, rect, uv, Color32::WHITE);
+    }
     for layer in top {
         clip.image(layer.tex.id(), l.place.rect(layer.bounds), uv, Color32::WHITE);
     }
     // Once motion stops, draw the normal exact-resolution frame, also used by transitions.
-    ctx.request_repaint();
+    if let Some(at) = surface_move {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64((at + 0.12 - now).clamp(0., 0.12)));
+    } else {
+        ctx.request_repaint();
+    }
     true
+}
+
+enum Patch {
+    Uniform(f64),
+    Backdrop,
+    Blend(Option<figcraft_render::Pixmap>),
+}
+
+impl Header {
+    fn sample(&mut self, doc: &figcraft_doc::Document, page: (f64, f64), view: (f64, f64), offset: (f64, f64), px: f64) -> Option<egui::ColorImage> {
+        use figcraft_render::{Pixmap, backdrop};
+        let source = self.source.as_ref()?;
+        if let Patch::Uniform(radius) = self.kind {
+            return header_patch(source, page, view, offset, self.height, radius);
+        }
+        let n = doc.node(self.id)?;
+        // Bound transient filter work independently of the page and Retina scale.
+        let blend = matches!(self.kind, Patch::Blend(_));
+        let budget: f64 = if blend { 180_000. } else { 18_000. };
+        let scale = px.min((budget / (self.width * self.height)).sqrt()).min(if blend { 2. } else { 0.5 });
+        let w = (self.width * scale).ceil() as u32;
+        let h = (self.height * scale).ceil() as u32;
+        let pad = backdrop::pad(n, scale);
+        if w == 0 || h == 0 || w > 4096 || h > 4096 || (w + 2 * pad) * (h + 2 * pad) > 400_000 {
+            return None;
+        }
+        let mut back = Pixmap::new(w + 2 * pad, h + 2 * pad)?;
+        let [sw, sh] = source.size;
+        let coord = |i: u32, start: f64| start + (f64::from(i) - f64::from(pad) + 0.5) / scale;
+        let stride = back.width() as usize;
+        let xs: Vec<_> = (0..back.width())
+            .map(|i| {
+                let x = coord(i, self.origin.0);
+                (x >= 0. && x < view.0).then(|| (((offset.0 + x) * sw as f64 / page.0) as usize).min(sw - 1))
+            })
+            .collect();
+        for (j, row) in back.data_mut().chunks_exact_mut(4 * stride).enumerate() {
+            let y = coord(j as u32, self.origin.1);
+            if y < 0. || y >= view.1 {
+                continue;
+            }
+            let sy = (((offset.1 + y) * sh as f64 / page.1) as usize).min(sh - 1);
+            for (dst, x) in row.chunks_exact_mut(4).zip(&xs) {
+                let Some(x) = x else { continue };
+                let c = source[(*x, sy)];
+                if c.a() != 255 {
+                    return None;
+                }
+                dst.copy_from_slice(&c.to_array());
+            }
+        }
+        if let Patch::Blend(cache) = &mut self.kind {
+            if cache.is_none() {
+                let bounds = doc.world_bounds(self.id)?;
+                let view = figcraft_render::View { origin: (bounds.x0, bounds.y0), scale, width: w, height: h };
+                *cache = Some(figcraft_render::render_alone(doc, self.id, &view, figcraft_render::Alone::Plain, false)?);
+            }
+            figcraft_render::paint::composite(&mut back, (0, 0), cache.as_ref()?, n.opacity, n.blend);
+            return Some(crate::render_worker::screen_image(&back, doc.color_profile));
+        }
+        let shape = backdrop::outline(doc, n)?;
+        let effect = backdrop::effects(n, backdrop::EffectFrame { shape: &shape, back: &back, pad, size: (w, h), xf: Affine::scale(scale), scale })?;
+        Some(crate::render_worker::screen_image(&effect, doc.color_profile))
+    }
+}
+
+// During motion only, sample the cached page at six pixels per blur sigma.
+// The transparent margin reproduces the screen clip. Dividing by coverage
+// prevents the unblurred page from showing through at the upper edge.
+fn header_patch(
+    source: &egui::ColorImage,
+    page: (f64, f64),
+    view: (f64, f64),
+    offset: (f64, f64),
+    height: f64,
+    radius: f64,
+) -> Option<egui::ColorImage> {
+    let step = radius / 12.;
+    let w = (view.0 / step).ceil() as usize;
+    let h = (height / step).ceil() as usize;
+    if w == 0 || h == 0 || w > 4096 || h > 1024 || w * h > 128 * 1024 {
+        return None;
+    }
+    let [sw, sh] = source.size;
+    let pad = 20;
+    let stride = w + 2 * pad;
+    let mut pix = figcraft_render::Pixmap::new(stride as u32, (h + 2 * pad) as u32)?;
+    let (sx, sy) = (sw as f64 / page.0, sh as f64 / page.1);
+    let (dx, dy) = (view.0 / w as f64, height / h as f64);
+    for j in 0..h + pad {
+        if (j as f64 + 0.5) * dy >= view.1 {
+            break;
+        }
+        for i in 0..w {
+            let mut sum = [0u16; 3];
+            for oy in [0.125, 0.375, 0.625, 0.875] {
+                let y = ((offset.1 + (j as f64 + oy) * dy) * sy) as usize;
+                for ox in [0.125, 0.375, 0.625, 0.875] {
+                    let x = ((offset.0 + (i as f64 + ox) * dx) * sx) as usize;
+                    let c = source[(x.min(sw - 1), y.min(sh - 1))];
+                    if c.a() != 255 {
+                        return None;
+                    }
+                    sum[0] += u16::from(c.r());
+                    sum[1] += u16::from(c.g());
+                    sum[2] += u16::from(c.b());
+                }
+            }
+            let [r, g, b] = sum.map(|v| ((v + 8) / 16) as u8);
+            let k = ((j + pad) * stride + i + pad) * 4;
+            pix.data_mut()[k..k + 4].copy_from_slice(&[r, g, b, 255]);
+        }
+    }
+    figcraft_render::fx::blur(&mut pix, 6.);
+    let mut image = egui::ColorImage::filled([w, h], Color32::BLACK);
+    for j in 0..h {
+        for i in 0..w {
+            let k = ((j + pad) * stride + i + pad) * 4;
+            let rgba = &pix.data()[k..k + 4];
+            let a = u32::from(rgba[3]).max(1);
+            let channel = |v| ((u32::from(v) * 255 + a / 2) / a).min(255) as u8;
+            image[(i, j)] = Color32::from_rgb(channel(rgba[0]), channel(rgba[1]), channel(rgba[2]));
+        }
+    }
+    Some(image)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::present::{FULL, PresentScale, layout};
+    use figcraft_doc::{Blur, Document, Effect, EffectKind, NodeKind};
+
+    #[test]
+    fn a_fixed_blurred_header_uses_the_scroll_surface_and_tracks_the_page() {
+        let mut doc = Document::new("Scroll");
+        let page = doc.first_page().unwrap();
+        let frame = doc.create(page, NodeKind::Frame, "Page", 0., 0., 400., 1600.).unwrap();
+        doc.node_mut(frame).unwrap().clip = true;
+        let bar = doc.create(frame, NodeKind::Frame, "Bar", 0., 0., 400., 60.).unwrap();
+        let node = doc.node_mut(bar).unwrap();
+        node.scroll_position = ScrollPosition::Fixed;
+        node.effects.push(Effect { visible: true, kind: EffectKind::BackgroundBlur(Blur::uniform(80.)) });
+        let mut p = Presenter::new(frame);
+        p.doc = Some(doc);
+        p.view.scale = PresentScale::FitWidth;
+        let ctx = crate::framework::headless_context();
+        let l = layout(&mut p, Rect::from_min_max(pos2(0., 0.), pos2(400., 400.)), FULL, 1.).unwrap();
+        let surface = prepare(&p, &ctx, &l, 1., (0., 0.)).unwrap();
+        assert!(surface.header.is_some());
+        let mut image = egui::ColorImage::filled([400, 1600], Color32::WHITE);
+        image.pixels[400 * 800..].fill(Color32::BLACK);
+        let sample = |y| header_patch(&image, (400., 1600.), (400., 400.), (0., y), 60., 80.).unwrap();
+        assert_eq!(sample(0.)[(0, 0)], Color32::WHITE);
+        assert_eq!(sample(900.)[(0, 0)], Color32::BLACK);
+        let mid = sample(770.)[(30, 4)].r();
+        assert!((30..210).contains(&mid));
+    }
+
+    #[test]
+    fn fixed_effects_follow_the_cached_page_without_baking_in_the_foreground() {
+        use figcraft_color::Paint;
+        use figcraft_doc::{BlurType, Glass};
+        for effect in [
+            Some(EffectKind::Glass(Glass::default())),
+            Some(EffectKind::BackgroundBlur(Blur { radius: 30., blur_type: BlurType::Progressive, ..Default::default() })),
+            None,
+        ] {
+            let mut doc = Document::new("Motion");
+            let page = doc.first_page().unwrap();
+            let frame = doc.create(page, NodeKind::Frame, "Page", 0., 0., 400., 1600.).unwrap();
+            doc.node_mut(frame).unwrap().clip = true;
+            let bar = doc.create(frame, NodeKind::Frame, "Bar", 20., 20., 360., 60.).unwrap();
+            let node = doc.node_mut(bar).unwrap();
+            node.scroll_position = ScrollPosition::Fixed;
+            node.fills = vec![Paint::solid(figcraft_color::Color::new(1., 0., 0., 1.))];
+            if let Some(kind) = effect {
+                node.effects.push(Effect { visible: true, kind });
+            } else {
+                node.blend = BlendMode::Multiply;
+            }
+            let mut p = Presenter::new(frame);
+            p.doc = Some(doc);
+            p.view.scale = PresentScale::FitWidth;
+            let ctx = crate::framework::headless_context();
+            let l = layout(&mut p, Rect::from_min_max(pos2(0., 0.), pos2(400., 400.)), FULL, 1.).unwrap();
+            let surface = prepare(&p, &ctx, &l, 1., (0., 0.)).unwrap();
+            let mut header = surface.header.unwrap();
+            let mut image = egui::ColorImage::filled([400, 1600], Color32::WHITE);
+            image.pixels[400 * 800..].fill(Color32::BLACK);
+            header.source = Some(Arc::new(image));
+            let mut sample = |y| {
+                let img = header.sample(&l.disp, (400., 1600.), (400., 400.), (0., y), 1.).unwrap();
+                img[(img.width() / 2, img.height() / 2)]
+            };
+            let light = sample(0.);
+            assert!(light.r() > sample(900.).r());
+            if matches!(header.kind, Patch::Blend(_)) {
+                assert!(surface.fixed.is_empty() && light.r() > light.g());
+            } else {
+                assert!(surface.foreground.unwrap().node(bar).unwrap().effects.is_empty());
+                assert_eq!(light.r(), light.g());
+            }
+        }
+    }
 }

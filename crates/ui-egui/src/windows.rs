@@ -327,7 +327,7 @@ pub fn open(app: &mut FigApp, ctx: &Context, index: Option<usize>, path: Option<
     // adapts every viewport.
     let one = if ctx.embed_viewports() {
         Some("This build has one window: files open as tabs")
-    } else if crate::a11y::active(ctx) {
+    } else if crate::a11y::requires_main_window(ctx) {
         Some("With a screen reader running, files open as tabs in the main window")
     } else {
         None

@@ -351,3 +351,28 @@ fn hostile_backdrop_values_do_not_crash() {
     d.get_mut(pane).unwrap().effects = vec![Effect { kind: EffectKind::BackgroundBlur(figcraft_doc::Blur::uniform(1e12)), visible: true }];
     assert!(render_node(&d, f, 0.5).is_some());
 }
+
+#[test]
+fn fixed_header_blur_does_not_leak_sharp_edges_at_the_top_of_a_screen() {
+    let mut d = Document::new("screen");
+    let page = d.first_page().unwrap();
+    let frame = d.create(page, NodeKind::Frame, "Frame", 0., 0., 320., 240.).unwrap();
+    solid(&mut d, frame, "FFFFFF");
+    d.node_mut(frame).unwrap().clip = true;
+    let ink = d.create(frame, NodeKind::Rectangle, "Ink", 150., 0., 20., 160.).unwrap();
+    solid(&mut d, ink, "000000");
+    let pane = d.create(frame, NodeKind::Frame, "Header", 0., 0., 320., 60.).unwrap();
+    let n = d.node_mut(pane).unwrap();
+    n.fills.clear();
+    n.effects = vec![Effect { kind: EffectKind::BackgroundBlur(figcraft_doc::Blur::uniform(80.)), visible: true }];
+    for scale in [1., 2.] {
+        let img = render_node(&d, frame, scale).unwrap();
+        let x = (150. * scale) as u32;
+        for y in [1, 20, 45] {
+            let y = (f64::from(y) * scale) as u32;
+            assert!(px(&img, x - 1, y)[0].abs_diff(px(&img, x, y)[0]) < 6);
+            assert!(px(&img, x, y)[0] < 240);
+        }
+        assert_eq!(px(&img, x, (70. * scale) as u32)[0], 0);
+    }
+}

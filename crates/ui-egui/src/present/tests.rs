@@ -1161,3 +1161,39 @@ fn horizontal_wheel_in_a_carousel_keeps_the_page_in_place() {
     assert!(p.offset(Scroller::Frame(page)).1 > 0.);
     assert_eq!(p.offset(Scroller::Frame(row)).0, previous);
 }
+
+#[test]
+fn play_overlay_blurs_the_presented_screen_instead_of_its_design_location() {
+    let (mut doc, screen, overlay) = doc_with_two_frames();
+    doc.node_mut(screen).unwrap().fills = vec![Paint::solid(Color::from_hex("FF0000").unwrap())];
+    let stripe = doc.create(screen, NodeKind::Rectangle, "Blue", 100., 0., 100., 400.).unwrap();
+    doc.node_mut(stripe).unwrap().fills = vec![Paint::solid(Color::from_hex("0000FF").unwrap())];
+    let pane = doc.node_mut(overlay).unwrap();
+    pane.fills.clear();
+    pane.effects = vec![figcraft_doc::Effect { kind: figcraft_doc::EffectKind::BackgroundBlur(figcraft_doc::Blur::uniform(12.)), visible: true }];
+    let mut p = Presenter::new(screen);
+    p.doc = Some(doc);
+    p.overlays.push(OverlayState {
+        id: overlay,
+        position: OverlayPosition::Center,
+        close_on_outside: true,
+        background: None,
+        anchor: None,
+        offset: None,
+        anchor_to: OverlayAnchor::Screen,
+        opened: 0.,
+        transition: Transition::Instant,
+        dur: 0.,
+        easing: Easing::EaseOut,
+    });
+    let ctx = crate::framework::headless_context();
+    let area = Rect::from_min_size(Pos2::ZERO, vec2(600., 600.));
+    let l = layout(&mut p, area, FULL, 1.).unwrap();
+    ctx.run_ui(Default::default(), |ui| draw::draw(&mut p, ui.painter(), &ctx, &l, 1.)).textures_delta.clear();
+    let (_, image) = p.uploaded.iter().find(|(id, _)| *id == Some(overlay)).unwrap();
+    let [w, h] = image.size;
+    let mid = image[(w / 2, h / 2)];
+    assert!(mid.r() > 40 && mid.b() > 40 && mid.a() > 240, "{mid:?}");
+    assert!(image[(w / 4, h / 2)].r() > 230);
+    assert!(image[(3 * w / 4, h / 2)].b() > 230);
+}

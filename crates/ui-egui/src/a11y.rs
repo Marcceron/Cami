@@ -318,6 +318,16 @@ pub fn active(ctx: &Context) -> bool {
     ctx.viewport(|v| v.this_pass.accesskit_state.is_some())
 }
 
+/// macOS exposes AccessKit to automation clients too. Use the native VoiceOver
+/// status for window placement while keeping the accessibility tree available.
+pub fn set_voice_over(ctx: &Context, enabled: bool) {
+    ctx.data_mut(|data| data.insert_temp(Id::unique("cami_voice_over"), enabled));
+}
+
+pub(crate) fn requires_main_window(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(Id::unique("cami_voice_over"))).unwrap_or_else(|| active(ctx))
+}
+
 /// Keyboard mode is on (the focus ring shows).
 pub fn keyboard(ctx: &Context) -> bool {
     shared(ctx, |s| s.keyboard)

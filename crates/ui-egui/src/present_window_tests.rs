@@ -428,3 +428,17 @@ fn a_one_window_build_presents_in_a_tab_and_says_so() {
     assert_eq!(u.app.inspect()["presenter"]["current"], json!(a));
     assert!(u.app.ui.toast.as_ref().is_some_and(|t| !t.0.is_empty()), "a message says why");
 }
+
+#[test]
+fn dragging_a_play_tab_outside_the_window_keeps_the_current_screen() {
+    let (mut u, _, b, _) = setup();
+    u.ctx.set_embed_viewports(false);
+    u.run("proto.present", json!({"start": b}));
+    u.frames(3, Vec::new);
+    let start = u.app.ui.tab_hits.iter().find(|hit| hit.0).unwrap().2.left_center() + egui::vec2(24., 0.);
+    u.button(start, true);
+    u.frame(vec![Event::PointerMoved(start + egui::vec2(20., 0.))]);
+    u.button(pos2(-10., start.y), false);
+    assert!(!presenting(&u));
+    assert_eq!(window(&u)["current"], json!(b));
+}

@@ -370,6 +370,7 @@ pub struct Presenter {
     uploaded: Vec<(Option<NodeId>, egui::ColorImage)>,
     temp: Option<Temp>,
     textures: HashMap<NodeId, FrameTex>,
+    overlay_texture: Option<(draw::BackdropKey, FrameTex)>,
     /// Counts the whole-frame textures drawn or kept, for the least recently used to be let go.
     texture_tick: u64,
     /// The part of the presented frame in view, drawn at device scale over the (capped) whole-frame
@@ -496,6 +497,7 @@ impl Presenter {
             uploaded: Vec::new(),
             temp: None,
             textures: HashMap::new(),
+            overlay_texture: None,
             texture_tick: 0,
             detail: None,
             detail_asked: None,

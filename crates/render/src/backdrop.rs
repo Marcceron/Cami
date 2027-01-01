@@ -170,6 +170,23 @@ pub fn effects(n: &Node, frame: EffectFrame<'_>) -> Option<Pixmap> {
                 let mut l = Pixmap::new(w, h)?;
                 let copy = PixmapPaint { blend_mode: tiny_skia::BlendMode::Source, ..Default::default() };
                 l.draw_pixmap(-pad_i, -pad_i, b.as_ref(), &copy, Transform::identity(), None);
+                // Transparent padding outside the viewport reduces the blurred
+                // alpha. Over opaque pixels this would show the original sharp
+                // backdrop a second time. Normalize before applying the mask.
+                let stride = back.width() as usize;
+                for (y, row) in l.data_mut().chunks_exact_mut(w as usize * 4).enumerate() {
+                    let start = ((y + pad as usize) * stride + pad as usize) * 4;
+                    let Some(src) = back.data().get(start..start + row.len()) else { continue };
+                    for (dst, original) in row.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
+                        let a = u32::from(dst[3]);
+                        if original[3] == 255 && (1..255).contains(&a) {
+                            for channel in &mut dst[..3] {
+                                *channel = ((u32::from(*channel) * 255 + a / 2) / a).min(255) as u8;
+                            }
+                            dst[3] = 255;
+                        }
+                    }
+                }
                 if cov.is_none() {
                     cov = spread_alpha(std::slice::from_ref(shape), 0.0, xf, w, h);
                 }

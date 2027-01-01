@@ -108,6 +108,10 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
         placed.insert(0, *pl);
     }
     let on_screen = painter.with_clip_rect(l.screen);
+    let mut layers = Vec::new();
+    if placed.is_empty() {
+        p.overlay_texture = None;
+    }
     for ((raw, o), (id, place, orect)) in ovs.iter().zip(placed.iter()) {
         let raw = *raw;
         if raw < 1.0 {
@@ -123,9 +127,15 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
             let c = crate::theme::doc_c32(ctx, bgc);
             on_screen.rect_filled(l.screen, CornerRadius::ZERO, c.gamma_multiply(raw as f32));
         }
-        if let Some(tex) = p.texture(ctx, &l.disp, *id, px, now) {
+        let offset = vec2(orect.width() * f.to_off.0, orect.height() * f.to_off.1);
+        let at = l.place.page(place.origin + offset);
+        let by = (at.x - place.page_min.0, at.y - place.page_min.1);
+        let tint = o.background.map(|c| c.with_alpha(c.a * raw as f32));
+        layers.push(OverlayLayer { id: *id, by, tint, alpha: f.to_alpha });
+        let tex = overlay_texture(p, ctx, l, &layers, px).or_else(|| p.texture(ctx, &l.disp, *id, px, now));
+        if let Some(tex) = tex {
             let r = place.rect(tex.bounds);
-            let r = sized(r.translate(to_pixel(r.min, ppp)), &tex.tex, ppp).translate(vec2(orect.width() * f.to_off.0, orect.height() * f.to_off.1));
+            let r = sized(r.translate(to_pixel(r.min, ppp)), &tex.tex, ppp).translate(offset);
             on_screen.image(tex.tex.id(), r, uv, Color32::WHITE.gamma_multiply(f.to_alpha));
         }
     }
@@ -357,4 +367,76 @@ pub(super) fn base_parts(clip: Rect, hole: Option<Rect>) -> Vec<Rect> {
 fn same_view(a: figcraft_geom::Rect, b: figcraft_geom::Rect) -> bool {
     const EPS: f64 = 1e-3;
     (a.x0 - b.x0).abs() < EPS && (a.y0 - b.y0).abs() < EPS && (a.x1 - b.x1).abs() < EPS && (a.y1 - b.y1).abs() < EPS
+}
+
+#[derive(Clone, PartialEq)]
+struct OverlayLayer {
+    id: NodeId,
+    by: (f64, f64),
+    tint: Option<super::Color>,
+    alpha: f32,
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) struct BackdropKey {
+    screen: NodeId,
+    rev: u64,
+    fonts: u64,
+    px: f64,
+    layers: Vec<OverlayLayer>,
+}
+
+// An overlay's design position may be far away from its presented position.
+// Sample the current screen and lower overlays where the player placed them.
+fn overlay_texture(p: &mut Presenter, ctx: &egui::Context, l: &Layout, layers: &[OverlayLayer], px: f64) -> Option<super::FrameTex> {
+    let top = layers.last()?;
+    let doc = &l.disp;
+    if doc.max_backdrop_radius() <= 0. {
+        return None;
+    }
+    let fonts = figcraft_text::layout_generation();
+    let key = BackdropKey { screen: p.current, rev: p.rev, fonts, px, layers: layers.to_vec() };
+    if let Some((old, tex)) = &p.overlay_texture
+        && old == &key
+    {
+        return Some(tex.clone());
+    }
+    if !doc
+        .subtree(top.id)
+        .iter()
+        .any(|id| doc.node(*id).is_some_and(|n| n.visible && n.effects.iter().any(|e| e.visible && e.backdrop_radius() > 0.)))
+    {
+        return None;
+    }
+    let bounds = figcraft_render::export_bounds(doc, top.id)?;
+    let scale = texture_scale(ctx, bounds, px);
+    let mut scene = doc.clone();
+    let page = scene.page_of(p.current)?;
+    let mut roots = vec![p.current];
+    for (i, layer) in layers.iter().enumerate() {
+        if let Some(color) = layer.tint {
+            let a = l.place.page(l.screen.min);
+            let b = l.place.page(l.screen.max);
+            let dim = scene.create(page, super::NodeKind::Rectangle, "Overlay", a.x, a.y, b.x - a.x, b.y - a.y).ok()?;
+            scene.node_mut(dim)?.fills = vec![super::Paint::solid(color)];
+            roots.push(dim);
+        }
+        if i + 1 < layers.len() {
+            let world = scene.world_transform(layer.id);
+            let parent = scene.node(layer.id)?.parent?;
+            let local = scene.world_transform(parent).inverse() * super::Affine::translate(layer.by) * world;
+            let n = scene.node_mut(layer.id)?;
+            n.transform = local;
+            n.opacity *= layer.alpha;
+        }
+        roots.push(layer.id);
+    }
+    let pix = figcraft_render::render_area_moved(&scene, &[top.id], &roots, bounds, scale, top.by)?;
+    let img = crate::render_worker::screen_image(&pix, doc.color_profile);
+    #[cfg(test)]
+    p.uploaded.push((Some(top.id), img.clone()));
+    let tex = ctx.load_texture("prototype-overlay", img, egui::TextureOptions::LINEAR);
+    let ft = super::FrameTex { key: (p.rev, px.to_bits(), 0), tex, bounds, doc: None, fonts, used: p.texture_tick };
+    p.overlay_texture = Some((key, ft.clone()));
+    Some(ft)
 }

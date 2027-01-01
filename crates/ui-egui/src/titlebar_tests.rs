@@ -513,3 +513,50 @@ fn floating_toolbar_surfaces_share_top_and_bottom_edges_within_each_row() {
         assert!(row.iter().all(|r| r.y_range() == row[0].y_range()), "{row:?}");
     }
 }
+
+#[test]
+fn inset_drag_detaches_with_accesskit_but_keeps_voice_over_in_the_main_window() {
+    for voice_over in [false, true] {
+        let mut u = Ui::new(TitleBar::Inset);
+        u.ctx.set_embed_viewports(false);
+        u.ctx.enable_accesskit();
+        crate::a11y::set_voice_over(&u.ctx, voice_over);
+        u.app.session.execute("file.new", &json!({"name": "Second"})).unwrap();
+        for _ in 0..3 {
+            u.frame(vec![]);
+        }
+        let tab = u.app.ui.tab_hits[1].2;
+        u.drag(tab.left_center() + vec2(30., 0.), vec2(0., 55.));
+        let windows = crate::windows::list(&u.app);
+        assert_eq!(windows.as_array().unwrap().len(), if voice_over { 1 } else { 2 });
+        if !voice_over {
+            assert_eq!(windows[1]["files"], json!(["Second"]));
+            assert_eq!(windows[0]["files"].as_array().unwrap().len(), 1);
+        }
+    }
+}
+
+#[test]
+fn native_release_after_leaving_the_window_detaches_the_pressed_tab_once() {
+    for end in [pos2(-5., 25.), pos2(1445., 25.), pos2(720., -5.), pos2(720., 905.)] {
+        let mut u = Ui::new(TitleBar::Inset);
+        u.ctx.set_embed_viewports(false);
+        u.app.session.execute("file.new", &json!({"name": "Second"})).unwrap();
+        for _ in 0..3 {
+            u.frame(vec![]);
+        }
+        let start = u.app.ui.tab_hits[0].2.center();
+        u.button(start, true);
+        u.frame(vec![Event::PointerMoved(start + vec2(16., 0.))]);
+        u.frame(vec![Event::PointerGone]);
+        let mut raw = RawInput::default();
+        crate::tabs::recover_tab_release(&u.ctx, &mut raw, || Some((end, true)));
+        assert!(raw.events.is_empty());
+        crate::tabs::recover_tab_release(&u.ctx, &mut raw, || Some((end, false)));
+        assert!(!raw.events.is_empty(), "{end:?}");
+        u.frame(raw.events);
+        let windows = crate::windows::list(&u.app);
+        assert_eq!(windows[0]["files"], json!(["Second"]), "{end:?} {windows}");
+        assert_eq!(windows[1]["files"].as_array().unwrap().len(), 1);
+    }
+}

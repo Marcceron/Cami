@@ -652,7 +652,7 @@ impl Pane {
 /// and not while a screen reader runs (eframe gives only the main window an AccessKit tree, as
 /// for [`crate::windows::open`]).
 pub fn pops_out(ctx: &egui::Context) -> bool {
-    !ctx.embed_viewports() && !crate::a11y::active(ctx)
+    !ctx.embed_viewports() && !crate::a11y::requires_main_window(ctx)
 }
 
 /// The preview's own OS window.

@@ -112,7 +112,7 @@ pub(super) struct SmartPlan {
     src_of: HashMap<NodeId, (NodeId, Affine)>,
     dst_of: HashMap<NodeId, NodeId>,
     tops: Vec<NodeId>,
-    targets: Vec<(NodeId, Affine)>,
+    targets: Vec<(NodeId, Affine, Option<Affine>)>,
 }
 
 impl SmartPlan {
@@ -121,7 +121,7 @@ impl SmartPlan {
 
         let dst_of: HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
         let fw_inv = from.world_transform(from_root).inverse();
-        let src_of = pairs.iter().map(|(f, d)| (*d, (*f, fw_inv * from.world_transform(*f)))).collect();
+        let src_of: HashMap<_, _> = pairs.iter().map(|(f, d)| (*d, (*f, fw_inv * from.world_transform(*f)))).collect();
         let tw_inv = to.world_transform(to_root).inverse();
         // Layers only in the source: copy the top-most ones in, fading out.
         let tops: Vec<NodeId> = from
@@ -131,7 +131,31 @@ impl SmartPlan {
             .filter(|id| !dst_of.contains_key(id))
             .filter(|id| from.node(*id).and_then(|n| n.parent).is_some_and(|p| p == from_root || dst_of.contains_key(&p)))
             .collect();
-        let targets = to.subtree(to_root).into_iter().skip(1).map(|id| (id, tw_inv * to.world_transform(id))).collect();
+        // A stationary parent provides its transform directly to moving children.
+        // Descendants of moving parents still need inverse-transform compensation.
+        let mut stationary = HashMap::from([(to_root, Affine::IDENTITY)]);
+        let mut targets = Vec::new();
+        for id in to.subtree(to_root).into_iter().skip(1) {
+            let Some(n) = to.node(id) else { continue };
+            let dest = tw_inv * to.world_transform(id);
+            let base = stationary.get(&n.parent.unwrap_or(to_root)).copied();
+            if let Some(parent) = base
+                && let Some(&(src, start)) = src_of.get(&id)
+                && start == dest
+                && parent * n.transform == dest
+                && let Some(sn) = from.node(src)
+                && sn.width == n.width
+                && sn.height == n.height
+                && sn.opacity == n.opacity
+                && sn.corners == n.corners
+                && sn.fills == n.fills
+                && sn.strokes == n.strokes
+            {
+                stationary.insert(id, dest);
+                continue;
+            }
+            targets.push((id, dest, base));
+        }
         Self { src_of, dst_of, tops, targets }
     }
 }
@@ -146,16 +170,19 @@ pub(super) fn interpolate(from: &Document, from_root: NodeId, to: &Document, to_
     let fade = t.clamp(0.0, 1.0);
     let SmartPlan { src_of, dst_of, tops, targets } = plan;
     let fw_inv = from.world_transform(from_root).inverse();
-    if let (Some(fr), Some(m)) = (from.node(from_root), out.node_mut(to_root)) {
+    if let Some(fr) = from.node(from_root)
+        && to.node(to_root).is_some_and(|n| n.fills != fr.fills)
+        && let Some(m) = out.node_mut(to_root)
+    {
         lerp_paints(&fr.fills, &mut m.fills, t);
     }
     let mut interp: HashMap<NodeId, Affine> = HashMap::new();
     interp.insert(to_root, Affine::IDENTITY);
     let mut faded: HashSet<NodeId> = HashSet::new();
-    for &(id, rel_d) in targets {
+    for &(id, rel_d, base) in targets {
         let Some(n) = to.node(id) else { continue };
         let parent = n.parent.unwrap_or(to_root);
-        let p_interp = interp.get(&parent).copied().unwrap_or(Affine::IDENTITY);
+        let p_interp = base.or_else(|| interp.get(&parent).copied()).unwrap_or(Affine::IDENTITY);
         match src_of.get(&id).and_then(|s| from.node(s.0).map(|sn| (s.1, sn))) {
             Some((rel_s, sn)) => {
                 if rel_s == rel_d
@@ -287,4 +314,21 @@ pub fn overlay_rect(pos: OverlayPosition, base: Rect, size: Vec2, anchor: Option
         },
     };
     Rect::from_min_size(pos2(x, y), size)
+}
+
+#[cfg(test)]
+#[test]
+fn stationary_parent_keeps_moving_child_in_local_coordinates() {
+    use figcraft_doc::NodeKind;
+    let mut doc = Document::new("Tween");
+    let page = doc.first_page().unwrap();
+    let frame = doc.create(page, NodeKind::Frame, "Page", 0., 0., 500., 500.).unwrap();
+    let group = doc.create(frame, NodeKind::Frame, "Panel", 80., 50., 300., 300.).unwrap();
+    let dot = doc.create(group, NodeKind::Rectangle, "Dot", 10., 10., 20., 20.).unwrap();
+    let mut to = doc.clone();
+    to.node_mut(dot).unwrap().transform = Affine::translate((90., 10.));
+    let plan = SmartPlan::new(&doc, frame, &to, frame);
+    assert!(plan.targets.iter().all(|t| t.0 != group));
+    let mid = interpolate(&doc, frame, &to, frame, 0.5, &plan);
+    assert_eq!(mid.node(dot).unwrap().transform, Affine::translate((50., 10.)));
 }

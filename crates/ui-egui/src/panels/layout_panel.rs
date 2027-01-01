@@ -57,8 +57,8 @@ pub fn layout_section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &
     let compact_grid = app.ui.studio_chrome && sel.len() == 1 && frames && no_al && !in_instance;
     let mut btns = btns;
     if compact_grid {
-        btns[0].0 = Icon::FitContents;
-        btns.push((Icon::ViewGrid, tr("Create grid")));
+        btns.insert(0, (Icon::FitContents, crate::shortcuts::tip(tr("Fit to contents"), "object.resizeToFit")));
+        btns.insert(1, (Icon::ViewGrid, tr("Create grid")));
     }
     let (action, header, folded) = widgets::inspector_header(app, ui, "layout", title, &btns, false);
     if folded {
@@ -69,7 +69,9 @@ pub fn layout_section(app: &mut FigApp, ui: &mut Ui, doc: &Arc<Document>, sel: &
         let popup = if action == Some(1) { popup.open_memory(Some(egui::SetOpenCommand::Bool(true))) } else { popup.open_memory(None) };
         popup.show(|ui| grid_picker(app, ui, sel[0], None, header.id));
     }
-    if action == Some(0) {
+    if compact_grid && action == Some(0) {
+        app.run("object.resizeToFit", json!({"ids": sel}));
+    } else if action == Some(if compact_grid { 2 } else { 0 }) {
         app.run(if has_al { "layout.remove" } else { "layout.add" }, json!({"ids": ids}));
     }
     let from_main = tr("In an instance, this comes from the main component");

@@ -322,7 +322,7 @@ fn shown(app: &FigApp, id: u64) -> Option<u64> {
 
 fn apply(app: &mut FigApp, ctx: &Context, placed: Vec<Placed>) {
     // One window (the browser, a screen reader running): every tab stays here.
-    let one = ctx.embed_viewports() || crate::a11y::active(ctx);
+    let one = ctx.embed_viewports() || crate::a11y::requires_main_window(ctx);
     let mut any = false;
     // A file opened since (one the app was started with) stays in front.
     let active = app.session.ds().ok().map(|d| d.uid);

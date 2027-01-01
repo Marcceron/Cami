@@ -138,6 +138,8 @@ impl eframe::App for App {
                 *slot = Some(ctx.clone());
             }
         }
+        #[cfg(target_os = "macos")]
+        figcraft_ui_egui::a11y::set_voice_over(ctx, objc2_app_kit::NSWorkspace::sharedWorkspace().isVoiceOverEnabled());
         let title = with_app(|fig| {
             // Before the first frame draws: restored windows open on the screens there are.
             let now = fig.now_secs();
@@ -197,6 +199,16 @@ impl eframe::App for App {
             // `logic`, after `set_gate`.
             menu.poll(ctx);
         }
+        #[cfg(target_os = "macos")]
+        figcraft_ui_egui::tabs::recover_tab_release(ctx, raw_input, || {
+            use objc2_app_kit::{NSApplication, NSEvent};
+            let mtm = objc2_foundation::MainThreadMarker::new()?;
+            let window = NSApplication::sharedApplication(mtm).keyWindow()?;
+            let point = window.mouseLocationOutsideOfEventStream();
+            let height = window.contentView()?.bounds().size.height;
+            let pos = egui::pos2(point.x as f32, (height - point.y) as f32) / ctx.zoom_factor();
+            Some((pos, NSEvent::pressedMouseButtons() & 1 != 0))
+        });
         // Pointer and key events sent over the control channel (`ui.input`), for the window
         // about to draw.
         if let Some(events) = with_app(|fig| {
