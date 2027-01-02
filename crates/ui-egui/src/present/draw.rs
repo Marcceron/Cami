@@ -20,7 +20,7 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
     let nested = std::mem::take(&mut p.nested_moved);
     let scrolling =
         if nested { p.anim.is_none() && nested_frame(p, painter, ctx, l, px, now) } else { super::strip::draw(p, painter, ctx, l, px, now) };
-    let to_tex = if smart || scrolling { None } else { p.texture(ctx, &l.disp, p.current, px, now) };
+    let to_tex = if smart || scrolling { None } else { p.screen_texture(ctx, &l.disp, px, now) };
     // Transition progress.
     let mut drawn = scrolling;
     if let Some(a) = &p.anim {
@@ -62,7 +62,7 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
         }
     }
     // A Smart Animate that couldn't render its frame shows the screen it lands on.
-    let to_tex = if !drawn && smart { p.texture(ctx, &l.disp, p.current, px, now) } else { to_tex };
+    let to_tex = if !drawn && smart { p.screen_texture(ctx, &l.disp, px, now) } else { to_tex };
     if !drawn && let Some(to) = &to_tex {
         let on_clip = painter.with_clip_rect(l.clip);
         // A frame too big for one texture at device scale is drawn from a smaller one: the part in

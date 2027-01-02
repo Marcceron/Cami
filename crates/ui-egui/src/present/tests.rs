@@ -1197,3 +1197,25 @@ fn play_overlay_blurs_the_presented_screen_instead_of_its_design_location() {
     assert!(image[(w / 4, h / 2)].r() > 230);
     assert!(image[(3 * w / 4, h / 2)].b() > 230);
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn large_screen_refines_only_the_current_revision() {
+    let mut doc = Document::new("Screen");
+    let page = doc.first_page().unwrap();
+    let frame = doc.create(page, NodeKind::Frame, "Preview", 0., 0., 1000., 800.).unwrap();
+    let ctx = crate::framework::headless_context();
+    let mut p = Presenter::new(frame);
+    let first = p.screen_texture(&ctx, &doc, 2., 0.).unwrap();
+    assert!(first.tex.size()[0] < 2000);
+    p.settle_detail(&ctx);
+    p.rev += 1;
+    doc.node_mut(frame).unwrap().fills = vec![Paint::solid(Color::new(1., 0., 0., 1.))];
+    let changed = p.screen_texture(&ctx, &doc, 2., 0.).unwrap();
+    assert_ne!(first.tex.id(), changed.tex.id());
+    p.settle_detail(&ctx);
+    let sharp = p.screen_texture(&ctx, &doc, 2., 0.).unwrap();
+    assert_eq!(sharp.tex.size(), [2000, 1600]);
+    assert_eq!(sharp.key.0, p.rev);
+    assert_eq!(sharp.tex.id(), p.screen_texture(&ctx, &doc, 2., 0.).unwrap().tex.id());
+}

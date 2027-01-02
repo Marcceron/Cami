@@ -21,6 +21,7 @@ struct Surface {
     texture: Option<egui::TextureHandle>,
     header: Option<Header>,
     foreground: Option<Arc<figcraft_doc::Document>>,
+    last_move: Option<f64>,
 }
 
 struct Header {
@@ -32,7 +33,6 @@ struct Header {
 
     source: Option<Arc<egui::ColorImage>>,
     texture: Option<egui::TextureHandle>,
-    last_move: Option<f64>,
 }
 
 fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64, f64)) -> Option<Surface> {
@@ -59,8 +59,9 @@ fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64
     rect.x1 = rect.x0 + width;
     rect.y1 = rect.y0 + height;
     let scale = super::actions::texture_scale(ctx, rect, px);
-    // Avoid a low-resolution strip on unusually long pages.
-    if scale < px * 0.5 {
+    // A Retina screen can still scroll a long page at logical resolution.
+    // Full-resolution detail is restored when movement ends.
+    if scale < (px * 0.25).min(0.5) {
         return None;
     }
     let mut doc = l.disp.clone();
@@ -128,16 +129,7 @@ fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64
                                 _ => Patch::Backdrop,
                             }
                         };
-                        header = Some(Header {
-                            id: c,
-                            origin: (x0, y0),
-                            width: m.width,
-                            height: m.height,
-                            kind,
-                            source: None,
-                            texture: None,
-                            last_move: None,
-                        });
+                        header = Some(Header { id: c, origin: (x0, y0), width: m.width, height: m.height, kind, source: None, texture: None });
                     }
                     if !header.as_ref().is_some_and(|h| h.id == c && matches!(h.kind, Patch::Blend(_))) {
                         fixed.push(c);
@@ -165,7 +157,7 @@ fn prepare(p: &Presenter, ctx: &egui::Context, l: &Layout, px: f64, (x, y): (f64
     } else {
         None
     };
-    Some(Surface { fixed, width, height, worker, texture: None, header, foreground })
+    Some(Surface { fixed, width, height, worker, texture: None, header, foreground, last_move: None })
 }
 
 pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, l: &Layout, px: f64, now: f64) -> bool {
@@ -192,7 +184,7 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
         surface.texture = Some(ctx.load_texture("prototype-scroll", image, egui::TextureOptions::LINEAR));
     }
     let Some(texture) = &surface.texture else { return false };
-    let settling = surface.header.as_ref().and_then(|h| h.last_move).is_some_and(|at| now - at < 0.12);
+    let settling = surface.last_move.is_some_and(|at| now - at < 0.12);
     if (!moved && !settling)
         || x < 0.
         || x + f64::from(l.screen.width()) / l.scale > surface.width + 0.01
@@ -213,13 +205,15 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
             } else {
                 header.texture = Some(ctx.load_texture("scroll-backdrop", patch, egui::TextureOptions::LINEAR));
             }
-            header.last_move = Some(now);
         }
         header.texture.as_ref().map(|tex| (tex.id(), header.origin, header.width, header.height))
     } else {
         None
     };
-    let surface_move = surface.header.as_ref().and_then(|h| h.last_move);
+    if moved {
+        surface.last_move = Some(now);
+    }
+    let surface_move = surface.last_move;
     let fixed = surface.fixed.clone();
     let foreground = surface.foreground.clone();
     let Some(top) = fixed.iter().map(|&c| p.texture(ctx, foreground.as_deref().unwrap_or(&l.disp), c, px, now)).collect::<Option<Vec<_>>>() else {
@@ -292,7 +286,7 @@ impl Header {
             let sy = (((offset.1 + y) * sh as f64 / page.1) as usize).min(sh - 1);
             for (dst, x) in row.chunks_exact_mut(4).zip(&xs) {
                 let Some(x) = x else { continue };
-                let c = source[(*x, sy)];
+                let c = sample_interior(source, *x, sy);
                 if c.a() != 255 {
                     return None;
                 }
@@ -312,6 +306,14 @@ impl Header {
         let effect = backdrop::effects(n, backdrop::EffectFrame { shape: &shape, back: &back, pad, size: (w, h), xf: Affine::scale(scale), scale })?;
         Some(crate::render_worker::screen_image(&effect, doc.color_profile))
     }
+}
+
+// The renderer rounds the allocation up. A fractional right/bottom edge
+// can have partial alpha even on a solid page. Sample the last complete
+// texel instead, keeping the transparency check for actual page content.
+fn sample_interior(source: &egui::ColorImage, x: usize, y: usize) -> Color32 {
+    let [w, h] = source.size;
+    source[(x.min(w.saturating_sub(2)), y.min(h.saturating_sub(2)))]
 }
 
 // During motion only, sample the cached page at six pixels per blur sigma.
@@ -347,7 +349,7 @@ fn header_patch(
                 let y = ((offset.1 + (j as f64 + oy) * dy) * sy) as usize;
                 for ox in [0.125, 0.375, 0.625, 0.875] {
                     let x = ((offset.0 + (i as f64 + ox) * dx) * sx) as usize;
-                    let c = source[(x.min(sw - 1), y.min(sh - 1))];
+                    let c = sample_interior(source, x, y);
                     if c.a() != 255 {
                         return None;
                     }
@@ -452,5 +454,20 @@ mod tests {
                 assert_eq!(light.r(), light.g());
             }
         }
+    }
+
+    #[test]
+    fn fractional_texture_edges_do_not_disable_blur_on_an_opaque_page() {
+        let mut image = egui::ColorImage::filled([401, 801], Color32::WHITE);
+        for y in 0..801 {
+            image[(400, y)] = Color32::TRANSPARENT;
+        }
+        for x in 0..401 {
+            image[(x, 800)] = Color32::TRANSPARENT;
+        }
+        let sample = |image: &egui::ColorImage| header_patch(image, (400., 800.), (400., 400.), (0., 400.), 400., 24.);
+        assert!(sample(&image).unwrap().pixels.iter().all(|c| *c == Color32::WHITE));
+        image.pixels[401 * 550..401 * 600].fill(Color32::TRANSPARENT);
+        assert!(sample(&image).is_none());
     }
 }

@@ -374,6 +374,45 @@ impl Presenter {
         }
     }
 
+    /// For large static screens, show a quick first image while the detail
+    /// worker renders the same bounds at native resolution. Never promote an
+    /// answer from a previous scroll offset, document revision or font set.
+    pub(super) fn screen_texture(&mut self, ctx: &egui::Context, doc: &Document, px: f64, now: f64) -> Option<FrameTex> {
+        let id = self.current;
+        let bounds = figcraft_render::export_bounds(doc, id)?;
+        let pixels = bounds.width() * bounds.height() * px * px;
+        if cfg!(target_arch = "wasm32")
+            || pixels < 3_000_000.
+            || texture_scale(ctx, bounds, px) < px
+            || !self.media.is_empty()
+            || figcraft_render::images::animation_clock(doc, id, now).is_some()
+        {
+            return self.texture(ctx, doc, id, px, now);
+        }
+        let fonts = figcraft_text::layout_generation();
+        let key = (self.rev, px.to_bits(), 0);
+        if self.textures.get(&id).is_some_and(|f| f.key == key && f.fonts == fonts) {
+            return self.texture(ctx, doc, id, px, now);
+        }
+        let matches = self.detail_asked.is_some_and(|a| a.id == id && a.key == key && a.fonts == fonts && a.bounds == bounds);
+        if !matches {
+            let ask = super::detail::Ask { doc: doc.clone(), id, rect: bounds, scale: px, time: 0. };
+            let seq = self.detail_worker.get_or_insert_with(|| super::detail::DetailWorker::new(ctx)).submit(ask);
+            self.detail_asked = Some(super::detail::Asked { seq, id, key, bounds, fonts });
+        }
+        self.take_detail(ctx);
+        if self.detail.as_ref().is_some_and(|(did, d)| *did == id && d.key == key && d.fonts == fonts && d.bounds == bounds) {
+            let (_, mut full) = self.detail.take()?;
+            full.used = self.texture_tick;
+            full.doc = Some(Arc::new(doc.clone()));
+            self.textures.insert(id, full.clone());
+            self.evict_textures(id);
+            self.detail_asked = None;
+            return Some(full);
+        }
+        self.texture(ctx, doc, id, px * (1_300_000. / pixels).sqrt(), now)
+    }
+
     pub(super) fn texture(&mut self, ctx: &egui::Context, doc: &Document, id: NodeId, px_scale: f64, now: f64) -> Option<FrameTex> {
         self.texture_tick += 1;
         let tick = self.texture_tick;
