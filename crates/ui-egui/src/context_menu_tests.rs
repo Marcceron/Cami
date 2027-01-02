@@ -336,3 +336,36 @@ fn the_inspect_header_copies_the_selected_layers_link() {
     assert_eq!(rect.link().parse::<figcraft_doc::NodeId>(), Ok(rect));
     assert_eq!(u.app.ui.toast.as_ref().map(|t| t.0.as_str()), Some("Link copied"));
 }
+
+#[test]
+fn move_to_page_preserves_children_and_moves_the_selection_in_one_undo() {
+    let mut s = Session::new();
+    let source = s.page().unwrap();
+    let frame = id(&s.execute("frame.create", &json!({"x":0,"y":0,"width":300,"height":200})).unwrap());
+    let child = id(&s.execute("shape.rectangle", &json!({"parent":frame,"x":20,"y":10,"width":40,"height":30})).unwrap());
+    let other = id(&s.execute("shape.rectangle", &json!({"x":400,"y":0,"width":50,"height":50})).unwrap());
+    s.execute("page.add", &json!({"name":"-"})).unwrap();
+    let dest = id(&s.execute("page.add", &json!({"name":"Destination"})).unwrap());
+    s.execute("page.select", &json!({"id":source})).unwrap();
+    s.execute("select.set", &json!({"ids":[frame,other]})).unwrap();
+    let mut u = Ui::new(s);
+    u.frame(vec![]);
+    u.app.ui.context_menu = Some((Pos2::new(700., 300.), vec![frame]));
+    u.frame(vec![]);
+    let at = text_center(&flat(&u.frame_output(vec![]).shapes), "Move to page");
+    u.button(at, true);
+    u.button(at, false);
+    let at = text_center(&flat(&u.frame_output(vec![]).shapes), "Destination");
+    u.button(at, true);
+    u.button(at, false);
+    assert!(u.app.ui.context_menu.is_none());
+    let doc = u.app.session.doc().unwrap();
+    assert_eq!(doc.node(child).unwrap().parent, Some(frame));
+    for layer in [frame, child, other] {
+        assert_eq!(doc.page_of(layer), Some(dest));
+    }
+    u.app.session.execute("edit.undo", &json!({})).unwrap();
+    for layer in [frame, child, other] {
+        assert_eq!(u.app.session.doc().unwrap().page_of(layer), Some(source));
+    }
+}

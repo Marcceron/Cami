@@ -590,6 +590,7 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                     !sel.is_empty() && sel.iter().all(|id| doc.node(*id).and_then(figcraft_engine::cmd::image::top_image_fill).is_some())
                 });
                 let crop = images && sel.len() == 1;
+                let move_page = i18n::command("object.moveToPage", "Move to page");
                 let copy_link = i18n::command("edit.copyLink", "Copy link to selection");
                 let mut entries: Vec<(&str, &str)> = if has_sel {
                     vec![
@@ -597,6 +598,7 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                         (tr("Paste here"), "edit.paste"),
                         (tr("Paste to replace"), "edit.pasteReplace"),
                         (tr("Copy as"), COPY_AS),
+                        (&move_page, "object.moveToPage"),
                         ("-", ""),
                         (tr("Bring to front"), "arrange.front"),
                         (tr("Bring forward"), "arrange.forward"),
@@ -683,6 +685,36 @@ pub fn popups(app: &mut FigApp, ctx: &egui::Context) {
                 for (label, id) in &entries {
                     if *label == "-" {
                         separator(ui);
+                        continue;
+                    }
+                    if *id == "object.moveToPage" {
+                        let target = submenu(ui, id, label, &t, |ui| {
+                            let ds = app.session.ds().ok()?;
+                            let mut picked = None;
+                            let mut any = false;
+                            for &page in &ds.doc.pages {
+                                if page == ds.page || ds.doc.is_divider(page) {
+                                    continue;
+                                }
+                                let Some(node) = ds.doc.node(page) else { continue };
+                                any = true;
+                                if item(ui, &node.name, "", true, false, &t) {
+                                    picked = Some((page, node.name.clone()));
+                                }
+                            }
+                            if !any {
+                                item(ui, tr("No other pages"), "", false, false, &t);
+                            }
+                            picked
+                        });
+                        if let Some((page, name)) = target {
+                            // A layer row supplies only its own ID even inside a multi-selection.
+                            let targets = if ids.len() == 1 && sel.contains(&ids[0]) { &sel } else { &ids };
+                            if !dev_mode_refuses(app, id) && app.run(id, json!({"ids": targets, "page": page})).is_some() {
+                                app.toast(i18n::trf("Moved to {name}", &[("name", &name)]));
+                            }
+                            close = true;
+                        }
                         continue;
                     }
                     if *id == COPY_AS {

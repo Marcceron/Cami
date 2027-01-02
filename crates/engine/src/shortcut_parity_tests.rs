@@ -146,7 +146,7 @@ static ROWS: &[Row] = &[
         "articles disagree (Shift+' in most, Cmd+' in the zoom article); both bound, Shift+' first"),
     doc(View, "Snap to the pixel grid", &["Shift+Cmd+'"], &[], Bound("view.snapPixel"), ""),
     doc(View, "Layout guides", &["Ctrl+G", "Shift+G"], &["Ctrl+Shift+4", "Shift+G"], Bound("view.layoutGrids"), ""),
-    doc(View, "Outline mode", &["Shift+Cmd+O"], &[], Bound("view.outlines"), ""),
+    doc(View, "Outline mode", &["Cmd+Y", "Shift+Cmd+O"], &["Ctrl+Shift+O"], Bound("view.outlines"), ""),
     doc(View, "Pixel preview", &["Ctrl+P"], &["Ctrl+Alt+P"], Bound("view.pixelPreview"), ""),
     doc(View, "Others' cursors in a live session", &["Alt+Cmd+\\"], &["Ctrl+Alt+\\"], Bound("view.multiplayerCursors"), "new command"),
     doc(View, "Minimize the interface: the navigation bar and both sidebars", &["Shift+Cmd+\\"], &[], Bound("view.minimize"), "the toolbar stays; the right sidebar shows while something is selected"),

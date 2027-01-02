@@ -183,7 +183,7 @@ fn display_per_platform() {
     assert_eq!(display("", mac), "");
     assert_eq!(primary("object.mask", other), Some("Ctrl+Alt+M"));
     assert_eq!(primary("object.mask", mac), Some("Ctrl+Cmd+M"));
-    assert_eq!(primary("view.outlines", mac), Some("Shift+Cmd+O"));
+    assert_eq!(primary("view.outlines", mac), Some("Cmd+Y"));
     assert_eq!(primary("polygon.none", mac), None);
 }
 

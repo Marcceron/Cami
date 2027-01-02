@@ -219,7 +219,7 @@ pub static KEYS: &[Binding] = &[
     k(View, "view.pixelGrid", &["Shift+'", "Cmd+'"]),
     k(View, "view.layoutGrids", &["Shift+G", "Ctrl+G"]).win(&["Shift+G", "Ctrl+Shift+4"]),
     k(View, "view.rulers", &["Shift+R"]),
-    k(View, "view.outlines", &["Shift+Cmd+O"]),
+    k(View, "view.outlines", &["Cmd+Y", "Shift+Cmd+O"]).win(&["Ctrl+Shift+O"]),
     k(View, "view.pixelPreview", &["Ctrl+P"]).win(&["Ctrl+Alt+P"]),
     k(View, "view.comments", &["Shift+C"]),
     k(View, "view.multiplayerCursors", &["Alt+Cmd+\\"]),
