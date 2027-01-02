@@ -211,3 +211,29 @@ fn a_copied_pattern_cannot_paste_into_a_layer_it_draws() {
     let other = rect(&mut s);
     ex(&mut s, "fill.paste", json!({"ids": [other], "index": 0}));
 }
+
+#[test]
+fn grid_rows_append_replace_and_undo_across_frames() {
+    let mut s = Session::new();
+    let [a, b, c] = [0, 200, 400].map(|x| id(ex(&mut s, "node.create", json!({"type":"frame","x":x,"width":150,"height":300}))));
+    ex(&mut s, "grid.add", json!({"ids":[a],"grid":{"kind":"columns","count":12,"offset":9,"gutter":16,"visible":false}}));
+    ex(&mut s, "grid.add", json!({"ids":[a],"grid":{"kind":"rows","count":4,"size":36}}));
+    ex(&mut s, "grid.add", json!({"ids":[b]}));
+    let original = node(&s, b);
+    let src = node(&s, a);
+    ex(&mut s, "grid.copy", json!({"ids":[a],"all":true}));
+    ex(&mut s, "grid.paste", json!({"ids":[b,c]}));
+    assert_eq!(node(&s, b).grids[1..], src.grids);
+    assert_eq!(node(&s, c).grids, src.grids);
+    ex(&mut s, "edit.undo", json!({}));
+    assert_eq!(node(&s, b).grids, original.grids);
+    assert!(node(&s, c).grids.is_empty());
+    ex(&mut s, "grid.copy", json!({"ids":[a],"index":0}));
+    ex(&mut s, "grid.paste", json!({"ids":[b],"index":0}));
+    assert_eq!(node(&s, b).grids, src.grids[..1]);
+    assert_eq!(node(&s, b).fills, original.fills);
+    assert_eq!(node(&s, b).transform, original.transform);
+    let r = rect(&mut s);
+    assert!(s.execute("grid.paste", &json!({"ids":[c,r]})).is_err());
+    assert!(node(&s, c).grids.is_empty());
+}

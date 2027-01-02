@@ -512,3 +512,24 @@ fn a_property_copied_in_one_window_pastes_in_another_and_the_highlight_stays_in_
     assert_eq!(fills, ["FF0000", "00FF00"], "B's fill went on top of A's");
     assert!(app.ui.property_row.is_some(), "the main window keeps its highlight");
 }
+
+#[test]
+fn layout_grid_row_uses_the_system_copy_and_paste_shortcuts() {
+    let mut s = Session::new();
+    let [a, b] =
+        [0, 200].map(|x| NodeId(s.execute("node.create", &json!({"type":"frame","x":x,"width":150,"height":300})).unwrap()["id"].as_u64().unwrap()));
+    s.execute("grid.add", &json!({"ids":[a],"grid":{"kind":"grid","size":24}})).unwrap();
+    let mut u = Ui::new(s);
+    u.screen.y = 1800.;
+    let clip = Rc::new(RefCell::new(None));
+    u.app.services = Box::new(Clip(clip.clone()));
+    select(&mut u, a);
+    click_row(&mut u, "Grid (24)");
+    assert_eq!(u.app.ui.property_row.as_ref().map(|r| r.kind), Some(PropertyKind::Grid));
+    copy(&mut u);
+    assert_eq!(clip.borrow().as_deref(), Some("cami://clipboard/grid"));
+    select(&mut u, b);
+    paste(&mut u, &clip);
+    let d = u.app.session.doc().unwrap();
+    assert_eq!(d.node(a).unwrap().grids, d.node(b).unwrap().grids);
+}

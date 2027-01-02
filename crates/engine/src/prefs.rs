@@ -349,6 +349,8 @@ pub struct Clipboard {
     pub paint_source_doc: u64,
     /// A copied effect row (`effect.copy`).
     pub effect: Option<figcraft_doc::Effect>,
+    /// Resolved layout grids in model order, independent of the source document.
+    pub grids: Vec<figcraft_doc::LayoutGrid>,
     /// The page-space bounds of the copied selection.
     pub bounds: Option<figcraft_geom::Rect>,
     pub source_doc: u64,

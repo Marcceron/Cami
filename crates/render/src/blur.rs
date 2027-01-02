@@ -92,17 +92,92 @@ fn bracket(levels: &[f64], s: f64) -> (u8, u8) {
 /// A progressive blur of `p`: standard deviation `s0` at pixel point `a` (and before it) to `s1`
 /// at `b` (and past it). A degenerate line blurs with `s1` everywhere.
 pub fn progressive(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point) {
-    let cap = |s: f64| if s.is_finite() { s.clamp(0.0, fx::MAX_SIGMA) } else { 0.0 };
-    let (s0, s1) = (cap(s0), cap(s1));
-    let Some(ramp) = Ramp::new(s0, s1, a, b).filter(|_| (s1 - s0).abs() >= 0.05) else {
-        fx::blur(p, s1);
-        return;
-    };
-    let (w, h) = (p.width(), p.height());
-    // The levels span the whole ramp, not just the part on this pixmap: a layer cut by a band or
-    // the view blends the same levels as the whole layer would.
+    if let Some(out) = render_ramp(p, 0, (p.width(), p.height()), s0, s1, a, b) {
+        *p = out;
+    } else {
+        fx::blur(p, capped(s1));
+    }
+}
+
+fn capped(s: f64) -> f64 {
+    if s.is_finite() { s.clamp(0.0, fx::MAX_SIGMA) } else { 0.0 }
+}
+
+/// The halo supplies neighbouring samples, but is never composited.
+pub(crate) fn backdrop(src: &Pixmap, b: &Blur, size: (f64, f64), xf: Affine, scale: f64, pad: u32, output: (u32, u32)) -> Option<Pixmap> {
+    let b = b.sanitized();
+    let s1 = b.radius * scale * 0.5;
+    if b.is_progressive() {
+        let at = |u: (f64, f64)| xf * Point::new(u.0 * size.0, u.1 * size.1);
+        if let Some(out) = render_ramp(src, pad, output, b.start_radius * scale * 0.5, s1, at(b.start), at(b.end)) {
+            return Some(out);
+        }
+    }
+    let mut full = src.clone();
+    fx::blur(&mut full, s1);
+    let offset = i32::try_from(pad).ok()?;
+    full.clone_rect(tiny_skia::IntRect::from_xywh(offset, offset, output.0, output.1)?)
+}
+
+/// A vertical ramp shares one pair of levels and one blend weight across a row.
+/// Keep the halo as input only and write each level directly into the output.
+fn vertical(src: &Pixmap, pad: u32, size: (u32, u32), ramp: &Ramp, lv: &[f64]) -> Option<Pixmap> {
+    let (w, h) = size;
+    let mut out = Pixmap::new(w, h)?;
+    let rows: Vec<_> = (0..h).map(|y| bracket(lv, ramp.sigma(0., f64::from(y + pad)))).collect();
+    let stride = w as usize * 4;
+    for (k, &s) in lv.iter().enumerate() {
+        let weight = |&(j, f): &(u8, u8)| {
+            if usize::from(j) == k {
+                255 - f
+            } else if usize::from(j) + 1 == k {
+                f
+            } else {
+                0
+            }
+        };
+        let Some(first) = rows.iter().position(|r| weight(r) > 0) else { continue };
+        let last = rows.iter().rposition(|r| weight(r) > 0)?;
+        let reach = (s * 3.).ceil() as u32 + 3;
+        let x = pad.saturating_sub(reach);
+        let y = (pad + first as u32).saturating_sub(reach);
+        let right = (pad + w + reach).min(src.width());
+        let bottom = (pad + last as u32 + 1 + reach).min(src.height());
+        let mut level = src.clone_rect(tiny_skia::IntRect::from_xywh(x as i32, y as i32, right - x, bottom - y)?)?;
+        fx::blur(&mut level, s);
+        for (i, (r, dst)) in rows.iter().zip(out.data_mut().chunks_exact_mut(stride)).enumerate().take(last + 1).skip(first) {
+            let f = weight(r);
+            if f == 0 {
+                continue;
+            }
+            let start = ((i + pad as usize - y as usize) * level.width() as usize + (pad - x) as usize) * 4;
+            let input = level.data().get(start..start + stride)?;
+            if usize::from(r.0) == k || f == 255 {
+                dst.copy_from_slice(input);
+            } else {
+                let t = u16::from(f);
+                for (d, c) in dst.iter_mut().zip(input) {
+                    *d = ((u16::from(*d) * (255 - t) + u16::from(*c) * t + 127) / 255) as u8;
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+fn render_ramp(p: &Pixmap, pad: u32, (w, h): (u32, u32), s0: f64, s1: f64, a: Point, b: Point) -> Option<Pixmap> {
+    let (s0, s1) = (capped(s0), capped(s1));
+    let ramp = Ramp::new(s0, s1, a, b).filter(|_| (s1 - s0).abs() >= 0.05)?;
+    if w.checked_add(pad)? > p.width() || h.checked_add(pad)? > p.height() {
+        return None;
+    }
+    // Use the same levels across bands and at low zoom.
     let (lo, hi) = (s0.min(s1), s0.max(s1));
-    let lv = levels(lo, hi);
+    let lv = levels(if lo < 1.0 { 0.0 } else { lo }, hi.max(1.0));
+    if ramp.tx == 0. {
+        return vertical(p, pad, (w, h), &ramp, &lv);
+    }
+    let mut result = Pixmap::new(w, h)?;
     // Each level's pixels: the box they lie in (inclusive), where it is used at all.
     let mut used: [Option<[u32; 4]>; MAX_LEVELS] = [None; MAX_LEVELS];
     let mut mark = |k: usize, x: u32, y: u32| {
@@ -116,8 +191,10 @@ pub fn progressive(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point) {
     let mut sel = Vec::with_capacity(w as usize * h as usize);
     for y in 0..h {
         for x in 0..w {
-            let (k, f) = bracket(&lv, ramp.sigma(f64::from(x), f64::from(y)));
-            mark(usize::from(k), x, y);
+            let (k, f) = bracket(&lv, ramp.sigma(f64::from(x + pad), f64::from(y + pad)));
+            if f < 255 {
+                mark(usize::from(k), x, y);
+            }
             if f > 0 {
                 mark(usize::from(k) + 1, x, y);
             }
@@ -125,14 +202,14 @@ pub fn progressive(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point) {
         }
     }
     // Each pixel: Σ weight × level value, the weights of its two levels summing to 255.
-    let mut acc = vec![0u16; p.data().len()];
+    let mut acc = vec![0u16; result.data().len()];
     for (k, s) in lv.iter().enumerate() {
         let Some(Some([x0, y0, x1, y1])) = used.get(k).copied() else { continue };
         // A level is blurred only around the pixels that use it: a pixel's blur reads at most
         // 3 sigma + 3 pixels away (see `crate::backdrop_reach`), so the result is exact.
         let reach = (s * 3.0).ceil() as u32 + 3;
-        let (cx, cy) = (x0.saturating_sub(reach), y0.saturating_sub(reach));
-        let (cw, ch) = ((x1 + reach + 1).min(w) - cx, (y1 + reach + 1).min(h) - cy);
+        let (cx, cy) = ((x0 + pad).saturating_sub(reach), (y0 + pad).saturating_sub(reach));
+        let (cw, ch) = ((x1 + pad + reach + 1).min(p.width()) - cx, (y1 + pad + reach + 1).min(p.height()) - cy);
         let Some(mut level) = tiny_skia::IntRect::from_xywh(cx as i32, cy as i32, cw, ch).and_then(|r| p.clone_rect(r)) else { continue };
         fx::blur(&mut level, *s);
         let ld = level.data();
@@ -149,7 +226,7 @@ pub fn progressive(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point) {
                 } else {
                     continue;
                 };
-                let li = (y - cy) as usize * row + (x - cx) as usize * 4;
+                let li = (y + pad - cy) as usize * row + (x + pad - cx) as usize * 4;
                 if let (Some(px), Some(out)) = (ld.get(li..li + 4), acc.get_mut(i * 4..i * 4 + 4)) {
                     for (o, c) in out.iter_mut().zip(px) {
                         *o += wgt * u16::from(*c);
@@ -158,7 +235,8 @@ pub fn progressive(p: &mut Pixmap, s0: f64, s1: f64, a: Point, b: Point) {
             }
         }
     }
-    for (d, a) in p.data_mut().iter_mut().zip(&acc) {
+    for (d, a) in result.data_mut().iter_mut().zip(&acc) {
         *d = ((u32::from(*a) + 127) / 255) as u8;
     }
+    Some(result)
 }

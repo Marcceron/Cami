@@ -1,4 +1,4 @@
-//! Fill, stroke and effect rows of the Design panel as things to copy, as the help center's "Copy
+//! Fill, stroke, grid and effect rows of the Design panel as things to copy, as the help center's "Copy
 //! and paste properties between layers" describes: click to highlight the property in the right
 //! sidebar, press Cmd/Ctrl+C, select another layer, press Cmd/Ctrl+V.
 //!
@@ -27,6 +27,7 @@ pub enum PropertyKind {
     Fill,
     Stroke,
     Effect,
+    Grid,
 }
 
 impl PropertyKind {
@@ -36,6 +37,7 @@ impl PropertyKind {
             PropertyKind::Fill => "fill.copy",
             PropertyKind::Stroke => "stroke.copy",
             PropertyKind::Effect => "effect.copy",
+            PropertyKind::Grid => "grid.copy",
         }
     }
 
@@ -45,6 +47,7 @@ impl PropertyKind {
             PropertyKind::Fill => "fill.paste",
             PropertyKind::Stroke => "stroke.paste",
             PropertyKind::Effect => "effect.paste",
+            PropertyKind::Grid => "grid.paste",
         }
     }
 
@@ -55,6 +58,7 @@ impl PropertyKind {
             PropertyKind::Fill => "cami://clipboard/fill",
             PropertyKind::Stroke => "cami://clipboard/stroke",
             PropertyKind::Effect => "cami://clipboard/effect",
+            PropertyKind::Grid => "cami://clipboard/grid",
         }
     }
 
@@ -65,6 +69,7 @@ impl PropertyKind {
             PropertyKind::Fill => clip.paint.as_ref().is_some_and(|(fills, _)| *fills),
             PropertyKind::Stroke => clip.paint.as_ref().is_some_and(|(fills, _)| !*fills),
             PropertyKind::Effect => clip.effect.is_some(),
+            PropertyKind::Grid => !clip.grids.is_empty(),
         }
     }
 }
@@ -190,7 +195,15 @@ pub(crate) fn copy_highlighted(app: &mut FigApp) -> bool {
 /// and remember it as the last thing copied. A solid colour goes to the system clipboard as its
 /// hex code, as other apps read colours; anything else as a marker of the copy.
 pub(crate) fn copy(app: &mut FigApp, kind: PropertyKind, index: usize, ids: &[NodeId]) {
-    let Some(copied) = app.run(kind.copy_command(), json!({"ids": ids, "index": index})) else { return };
+    copy_property(app, kind, json!({"ids":ids,"index":index}));
+}
+
+pub(crate) fn copy_grids(app: &mut FigApp, ids: &[NodeId]) {
+    copy_property(app, PropertyKind::Grid, json!({"ids":ids,"all":true}));
+}
+
+fn copy_property(app: &mut FigApp, kind: PropertyKind, params: serde_json::Value) {
+    let Some(copied) = app.run(kind.copy_command(), params) else { return };
     let layers_generation = app.session.clipboard.layers_generation;
     let mirror = if app.control_synthetic {
         // The engine's copy is no longer what the system clipboard mirrors: a user's paste must
@@ -201,7 +214,7 @@ pub(crate) fn copy(app: &mut FigApp, kind: PropertyKind, index: usize, ids: &[No
         None
     } else {
         let text = match kind {
-            PropertyKind::Effect => None,
+            PropertyKind::Effect | PropertyKind::Grid => None,
             PropertyKind::Fill | PropertyKind::Stroke => {
                 serde_json::from_value::<figcraft_color::Paint>(copied).ok().and_then(|p| p.solid_color()).map(figcraft_color::Color::to_css_hex)
             }

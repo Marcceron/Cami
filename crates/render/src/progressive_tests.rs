@@ -164,3 +164,37 @@ fn hostile_progressive_values_render() {
         assert!(render_node(&d, f, 1.0).is_none_or(|p| p.width() <= 16_384));
     }
 }
+
+#[test]
+fn a_small_ramp_still_softens_fine_edges_when_zoomed_out() {
+    // A radius of four document units at 25% zoom ends at half a pixel sigma.
+    let mut pix = Pixmap::new(32, 32).unwrap();
+    for (i, p) in pix.data_mut().chunks_exact_mut(4).enumerate() {
+        let c = if i % 32 < 16 { 0 } else { 255 };
+        p.copy_from_slice(&[c, c, c, 255]);
+    }
+    let b = progressive(0., 4., (0.5, 0.25), (0.5, 0.75));
+    crate::blur::apply(&mut pix, &b, (128., 128.), figcraft_geom::Affine::scale(0.25), 0.25);
+    assert_eq!(red(&pix, 15, 2), 0);
+    assert!(red(&pix, 15, 16) > 0 && red(&pix, 15, 16) < red(&pix, 15, 30));
+}
+
+#[test]
+fn backdrop_keeps_halo_samples_without_shading_the_halo() {
+    let mut src = Pixmap::new(123, 97).unwrap();
+    for (i, px) in src.data_mut().chunks_exact_mut(4).enumerate() {
+        let v = (i * 71 + i / 13) as u8;
+        px.copy_from_slice(&[v, 0, v / 2, v]);
+    }
+    let xf = figcraft_geom::Affine::translate((30., 30.));
+    for (a, b) in [((0.5, 0.), (0.5, 1.)), ((0., 0.5), (1., 0.5)), ((0.2, 0.1), (0.7, 0.9))] {
+        for (start, end) in [(0., 18.), (18., 0.), (2., 7.)] {
+            let blur = progressive(start, end, a, b);
+            let mut full = src.clone();
+            crate::blur::apply(&mut full, &blur, (63., 37.), xf, 1.);
+            let expected = full.clone_rect(tiny_skia::IntRect::from_xywh(30, 30, 63, 37).unwrap()).unwrap();
+            let actual = crate::blur::backdrop(&src, &blur, (63., 37.), xf, 1., 30, (63, 37)).unwrap();
+            assert!(actual.data() == expected.data(), "{a:?} to {b:?}, {start} to {end}");
+        }
+    }
+}

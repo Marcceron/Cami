@@ -170,7 +170,31 @@ impl Presenter {
         self.anim = if matches!(transition, Transition::Instant) || dur <= 0.0 {
             None
         } else {
-            Some(Anim { plan: None, from_doc, from_frame: self.current, from_tex, transition, start: now, dur, easing, follow: None, shown: false })
+            // Keep the outgoing geometry before scrolling. Variant changes share the live
+            // viewport, whereas navigation must retain the old screen at its original offset.
+            let scroll_source = if matches!(transition, Transition::SmartAnimate) {
+                let Some(mut source) = self.doc.clone() else { return };
+                if let Some(vp) = self.screen(&source) {
+                    fit_viewport(&mut source, self.current, vp);
+                }
+                self.apply_media(&mut source);
+                Some(source)
+            } else {
+                None
+            };
+            Some(Anim {
+                plan: None,
+                scroll_source,
+                from_doc,
+                from_frame: self.current,
+                from_tex,
+                transition,
+                start: now,
+                dur,
+                easing,
+                follow: None,
+                shown: false,
+            })
         };
     }
 

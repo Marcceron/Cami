@@ -99,3 +99,29 @@ fn an_effect_row_copies_and_pastes_an_effect() {
     let effects = u.app.session.doc().unwrap().node(b).unwrap().effects.clone();
     assert_eq!(effects, u.app.session.doc().unwrap().node(a).unwrap().effects);
 }
+
+#[test]
+fn grid_menu_replaces_a_row_and_pastes_the_full_list_on_the_header() {
+    let mut s = Session::new();
+    let [a, b] = [0, 200].map(|x| id(&s.execute("node.create", &json!({"type":"frame","x":x,"width":150,"height":300})).unwrap()));
+    for (i, size) in [(a, 24), (a, 32), (b, 12)] {
+        s.execute("grid.add", &json!({"ids":[i],"grid":{"kind":"grid","size":size}})).unwrap();
+    }
+    let mut u = Ui::new(s);
+    u.screen.y = 1800.;
+    let mut menu = |node, label: &str, action: &str| {
+        u.app.run("select.set", json!({"ids":[node]}));
+        u.frame(vec![]);
+        let shapes = flat(&u.frame_output(vec![]).shapes);
+        let items = click(&mut u, text_center(&shapes, label), PointerButton::Secondary);
+        pick(&mut u, &items, action);
+    };
+    menu(a, "Grid (24)", "Copy layout grid");
+    menu(b, "Grid (12)", "Paste layout grid");
+    menu(a, "Layout grid", "Copy all layout grids");
+    menu(b, "Layout grid", "Paste layout grid");
+    let d = u.app.session.doc().unwrap();
+    let grids = &d.node(b).unwrap().grids;
+    assert_eq!(grids[0].size, 24.);
+    assert_eq!(grids[1..], d.node(a).unwrap().grids);
+}

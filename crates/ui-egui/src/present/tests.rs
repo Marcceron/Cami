@@ -1219,3 +1219,30 @@ fn large_screen_refines_only_the_current_revision() {
     assert_eq!(sharp.key.0, p.rev);
     assert_eq!(sharp.tex.id(), p.screen_texture(&ctx, &doc, 2., 0.).unwrap().tex.id());
 }
+
+#[test]
+fn variant_width_tweens_without_easing_the_scroll_or_moving_fixed_layers() {
+    let (mut d, root, _) = doc_with_two_frames();
+    let photo = d.create(root, NodeKind::Rectangle, "Photo", 60., 200., 80., 60.).unwrap();
+    let header = d.create(root, NodeKind::Rectangle, "Header", 0., 0., 200., 20.).unwrap();
+    d.get_mut(header).unwrap().scroll_position = ScrollPosition::Fixed;
+    let mut p = Presenter::new(root);
+    p.sync(&Arc::new(d), 0.);
+    let area = Rect::from_min_max(pos2(0., 0.), pos2(200., 160.));
+    p.set_scale(PresentScale::FitWidth);
+    layout(&mut p, area, FULL, 1.).unwrap();
+    p.set_offset(Scroller::Frame(root), (0., 100.));
+    p.begin(Transition::SmartAnimate, 1., Easing::EaseOut, 0.);
+    let dest = p.design.as_mut().unwrap().get_mut(photo).unwrap();
+    dest.width = 160.;
+    dest.transform = Affine::translate((20., 200.));
+    p.relayout();
+    for y in [150., 190., 120.] {
+        p.set_offset(Scroller::Frame(root), (0., y));
+        let l = layout(&mut p, area, FULL, 1.).unwrap();
+        let mid = super::draw::smart_document(&mut p, &l, 0.5).unwrap();
+        let b = mid.world_bounds(photo).unwrap();
+        assert_eq!((b.x0, b.width(), b.y0), (40., 120., 200. - y));
+        assert_eq!(mid.world_bounds(header).unwrap().y0, 0.);
+    }
+}

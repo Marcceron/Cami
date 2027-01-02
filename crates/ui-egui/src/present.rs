@@ -159,6 +159,7 @@ struct FrameTex {
 struct Anim {
     plan: Option<(u64, transition::SmartPlan)>,
     from_doc: Document,
+    scroll_source: Option<Document>,
     from_frame: NodeId,
     from_tex: Option<FrameTex>,
     transition: Transition,

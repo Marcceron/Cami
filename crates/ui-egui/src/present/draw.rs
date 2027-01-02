@@ -157,20 +157,31 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
     }
 }
 
+/// A variant animates in the scrolling page's coordinates. Apply the current offset
+/// to both endpoints so the scroll itself is never eased by the transition.
+pub(super) fn smart_document(p: &mut Presenter, l: &Layout, e: f64) -> Option<super::Document> {
+    let a = p.anim.as_mut()?;
+    if a.plan.as_ref().is_none_or(|(rev, _)| *rev != p.rev) {
+        if a.from_frame == p.current
+            && let Some(source) = &a.scroll_source
+        {
+            a.from_doc = super::scroll::apply_scroll(source, &p.scroll);
+        }
+        a.plan = Some((p.rev, SmartPlan::new(&a.from_doc, a.from_frame, &l.disp, p.current)));
+    }
+    let (_, plan) = a.plan.as_ref()?;
+    Some(interpolate(&a.from_doc, a.from_frame, &l.disp, p.current, e, plan))
+}
+
 /// One frame of a Smart Animate at eased progress `e`, drawn from both screens; whether it drew.
 /// Native resolution is preserved by default. In performance mode, a slow frame lowers the next
 /// frames' resolution. The transition's clock starts
 /// once its first frame is ready.
 fn smart_frame(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Context, l: &Layout, e: f64, now: f64) -> bool {
-    let Some(a) = &mut p.anim else { return false };
     let px = l.scale * f64::from(ctx.pixels_per_point());
     #[cfg(not(target_arch = "wasm32"))]
     let t0 = std::time::Instant::now();
-    if a.plan.as_ref().is_none_or(|(rev, _)| *rev != p.rev) {
-        a.plan = Some((p.rev, SmartPlan::new(&a.from_doc, a.from_frame, &l.disp, p.current)));
-    }
-    let Some((_, plan)) = &a.plan else { return false };
-    let tmp = interpolate(&a.from_doc, a.from_frame, &l.disp, p.current, e, plan);
+    let Some(tmp) = smart_document(p, l, e) else { return false };
     let bounds = figcraft_render::export_bounds(&tmp, p.current).and_then(|bounds| {
         let visible = l.screen.intersect(painter.clip_rect());
         if !visible.is_positive() {

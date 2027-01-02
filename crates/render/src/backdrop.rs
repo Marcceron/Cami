@@ -159,17 +159,13 @@ pub fn pad(n: &Node, scale: f64) -> u32 {
 /// `xf` (local → layer pixels) at `scale` device pixels per unit. `None` when nothing shows.
 pub fn effects(n: &Node, frame: EffectFrame<'_>) -> Option<Pixmap> {
     let EffectFrame { shape, back, pad, size: (w, h), xf, scale } = frame;
-    let pad_i = i32::try_from(pad).ok()?;
     let mut out: Option<Pixmap> = None;
     let mut cov: Option<Pixmap> = None;
     for e in n.effects.iter().filter(|e| e.visible) {
         let layer = match &e.kind {
             EffectKind::BackgroundBlur(blur) if blur.max_radius() > 0.0 => {
-                let mut b = back.clone();
-                crate::blur::apply(&mut b, blur, (n.width, n.height), Affine::translate((f64::from(pad), f64::from(pad))) * xf, scale);
-                let mut l = Pixmap::new(w, h)?;
-                let copy = PixmapPaint { blend_mode: tiny_skia::BlendMode::Source, ..Default::default() };
-                l.draw_pixmap(-pad_i, -pad_i, b.as_ref(), &copy, Transform::identity(), None);
+                let shifted = Affine::translate((f64::from(pad), f64::from(pad))) * xf;
+                let mut l = crate::blur::backdrop(back, blur, (n.width, n.height), shifted, scale, pad, (w, h))?;
                 // Transparent padding outside the viewport reduces the blurred
                 // alpha. Over opaque pixels this would show the original sharp
                 // backdrop a second time. Normalize before applying the mask.

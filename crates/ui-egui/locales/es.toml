@@ -8,6 +8,9 @@ name = "Español"
 status = "draft — needs native review"
 
 [ui]
+"Copy layout grid" = "Copiar cuadrícula de diseño"
+"Paste layout grid" = "Pegar cuadrícula de diseño"
+"Copy all layout grids" = "Copiar todas las cuadrículas"
 "Pin tab" = "Fijar pestaña"
 "Unpin tab" = "Desfijar pestaña"
 "Dock inspector" = "Acoplar inspector"
@@ -1940,6 +1943,8 @@ status = "draft — needs native review"
 "With the key of a server you run, see every file on it, those published with the key included. Stop sharing keeps a file on the server; Remove from server deletes it for everyone." = "Con la clave de un servidor que administras, ve todos sus archivos, incluidos los publicados con la clave. Dejar de compartir conserva el archivo en el servidor; Quitar del servidor lo elimina para todos."
 
 [commands]
+"grid.copy" = "Copiar cuadrícula de diseño"
+"grid.paste" = "Pegar cuadrícula de diseño"
 "file.refresh" = "Volver a cargar los archivos guardados"
 "align.bottom" = "Alinear abajo"
 "align.hcenter" = "Alinear centros horizontales"

@@ -184,6 +184,7 @@ pub(super) fn paste_design_layers(s: &mut Session, p: &Value) -> Result<Value> {
         paint_images,
         paint_source_doc,
         effect,
+        grids: std::mem::take(&mut s.clipboard.grids),
         bounds,
         source_doc: 0,
         source: Some(doc),

@@ -784,3 +784,52 @@ pub(super) fn effect_paste(s: &mut Session, p: &Value) -> Result<Value> {
     }
     ok()
 }
+
+pub(super) fn grid_copy(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "grid.copy";
+    let id = targets(s, p).first().copied().ok_or_else(|| bad(CMD, "select a frame"))?;
+    let grids = &s.doc()?.get(id)?.grids;
+    if grids.is_empty() {
+        return Err(bad(CMD, "frame has no layout grids"));
+    }
+    let copied = if boolean(p, "all").unwrap_or(false) {
+        grids.clone()
+    } else {
+        let at = opt_index(CMD, p, "index")?.unwrap_or(grids.len() - 1);
+        vec![grids.get(at).cloned().ok_or_else(|| bad(CMD, "invalid grid index"))?]
+    };
+    s.clipboard.grids = copied;
+    ok()
+}
+
+pub(super) fn grid_paste(s: &mut Session, p: &Value) -> Result<Value> {
+    use crate::cmd::lists::{BoundList, remap_list_bindings};
+    const CMD: &str = "grid.paste";
+    let grids = s.clipboard.grids.clone();
+    if grids.is_empty() {
+        return Err(EngineError::Disabled(CMD.into(), "no copied layout grid".into()));
+    }
+    let at = opt_index(CMD, p, "index")?;
+    let ids = req_targets(CMD, s, p)?;
+    for &id in &ids {
+        let n = s.doc()?.get(id)?;
+        if !n.kind.is_frame_like() || at.is_some_and(|i| i >= n.grids.len()) {
+            return Err(bad(CMD, "select frames with a valid grid destination"));
+        }
+    }
+    for id in ids {
+        let n = s.doc_mut()?.get_mut(id)?;
+        n.styles.grid = None;
+        if let Some(i) = at {
+            remap_list_bindings(n, BoundList::Grids, |j| match j.cmp(&i) {
+                std::cmp::Ordering::Less => Some(j),
+                std::cmp::Ordering::Equal => None,
+                std::cmp::Ordering::Greater => Some(j + grids.len() - 1),
+            });
+            n.grids.splice(i..=i, grids.iter().cloned());
+        } else {
+            n.grids.extend_from_slice(&grids);
+        }
+    }
+    ok()
+}

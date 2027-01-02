@@ -199,7 +199,10 @@ pub(super) fn draw(p: &mut Presenter, painter: &egui::Painter, ctx: &egui::Conte
     let blur = if let Some(header) = surface.header.as_mut() {
         if moved {
             let viewport = (f64::from(l.screen.width()) / l.scale, f64::from(l.screen.height()) / l.scale);
-            let Some(patch) = header.sample(&l.disp, (width, height), viewport, (x, y), px) else { return false };
+            let Some(patch) = header.sample(&l.disp, (width, height), viewport, (x, y), px) else {
+                surface.last_move = None;
+                return false;
+            };
             if let Some(texture) = header.texture.as_mut() {
                 texture.set(patch, egui::TextureOptions::LINEAR);
             } else {
@@ -269,28 +272,34 @@ impl Header {
             return None;
         }
         let mut back = Pixmap::new(w + 2 * pad, h + 2 * pad)?;
-        let [sw, sh] = source.size;
-        let coord = |i: u32, start: f64| start + (f64::from(i) - f64::from(pad) + 0.5) / scale;
+        let progressive = n.effects.first().and_then(|e| e.blur()).filter(|b| b.is_progressive());
         let stride = back.width() as usize;
-        let xs: Vec<_> = (0..back.width())
-            .map(|i| {
-                let x = coord(i, self.origin.0);
-                (x >= 0. && x < view.0).then(|| (((offset.0 + x) * sw as f64 / page.0) as usize).min(sw - 1))
-            })
-            .collect();
-        for (j, row) in back.data_mut().chunks_exact_mut(4 * stride).enumerate() {
-            let y = coord(j as u32, self.origin.1);
-            if y < 0. || y >= view.1 {
-                continue;
-            }
-            let sy = (((offset.1 + y) * sh as f64 / page.1) as usize).min(sh - 1);
-            for (dst, x) in row.chunks_exact_mut(4).zip(&xs) {
-                let Some(x) = x else { continue };
-                let c = sample_interior(source, *x, sy);
-                if c.a() != 255 {
-                    return None;
+        let step = if progressive.is_some() { (self.width / f64::from(w), self.height / f64::from(h)) } else { (1. / scale, 1. / scale) };
+        if progressive.is_some() {
+            filtered_backdrop(&mut back, source, page, view, offset, self.origin, step, pad)?;
+        } else {
+            let [sw, sh] = source.size;
+            let coord = |i: u32, start: f64| start + (f64::from(i) - f64::from(pad) + 0.5) / scale;
+            let xs: Vec<_> = (0..back.width())
+                .map(|i| {
+                    let x = coord(i, self.origin.0);
+                    (x >= 0. && x < view.0).then(|| (((offset.0 + x) * sw as f64 / page.0) as usize).min(sw - 1))
+                })
+                .collect();
+            for (j, row) in back.data_mut().chunks_exact_mut(4 * stride).enumerate() {
+                let y = coord(j as u32, self.origin.1);
+                if y < 0. || y >= view.1 {
+                    continue;
                 }
-                dst.copy_from_slice(&c.to_array());
+                let sy = (((offset.1 + y) * sh as f64 / page.1) as usize).min(sh - 1);
+                for (dst, x) in row.chunks_exact_mut(4).zip(&xs) {
+                    let Some(x) = x else { continue };
+                    let c = sample_interior(source, *x, sy);
+                    if c.a() != 255 {
+                        return None;
+                    }
+                    dst.copy_from_slice(&c.to_array());
+                }
             }
         }
         if let Patch::Blend(cache) = &mut self.kind {
@@ -303,9 +312,124 @@ impl Header {
             return Some(crate::render_worker::screen_image(&back, doc.color_profile));
         }
         let shape = backdrop::outline(doc, n)?;
-        let effect = backdrop::effects(n, backdrop::EffectFrame { shape: &shape, back: &back, pad, size: (w, h), xf: Affine::scale(scale), scale })?;
+        let mut effect = backdrop::effects(
+            n,
+            backdrop::EffectFrame { shape: &shape, back: &back, pad, size: (w, h), xf: Affine::scale_non_uniform(1. / step.0, 1. / step.1), scale },
+        )?;
+        // Leave the sharp end to the page texture. An opaque, downsampled copy would
+        // pixelate even a zero-radius region until scrolling stops.
+        if let Some(b) = progressive {
+            let blur = b.sanitized();
+            let point = |(x, y): (f64, f64)| figcraft_geom::Point::new(x * f64::from(w), y * f64::from(h));
+            let a = point(blur.start);
+            let axis = point(blur.end) - a;
+            let len = axis.hypot2();
+            let low = blur.start_radius.min(blur.radius) * scale * 0.5;
+            let span = (blur.start_radius - blur.radius).abs() * scale * 0.5;
+            if low < 1. && span >= 0.05 && len > 1e-12 {
+                for (y, row) in effect.data_mut().chunks_exact_mut(w as usize * 4).enumerate() {
+                    let start = (y + pad as usize) * stride + pad as usize;
+                    let src = back.data().get(start * 4..(start + w as usize) * 4)?;
+                    for (x, (dst, raw)) in row.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0).enumerate() {
+                        let at = figcraft_geom::Point::new(x as f64 + 0.5, y as f64 + 0.5);
+                        let t = ((at - a).dot(axis) / len).clamp(0., 1.);
+                        let sigma = (blur.start_radius * (1. - t) + blur.radius * t) * scale * 0.5;
+                        if sigma >= 1. {
+                            continue;
+                        }
+                        let sharp = (f64::from(dst[3]) * (1. - sigma)).round() as u16;
+                        let alpha = dst[3].saturating_sub(sharp as u8);
+                        for (c, base) in dst.iter_mut().zip(raw) {
+                            *c = c.saturating_sub(((u16::from(*base) * sharp + 127) / 255) as u8).min(alpha);
+                        }
+                    }
+                }
+            }
+        }
         Some(crate::render_worker::screen_image(&effect, doc.color_profile))
     }
+}
+
+// A single nearest texel aliases fine details as they scroll past the fixed
+// filter grid. Integrate the footprint at the same fractional offset as the
+// page texture. Limit the footprint so extreme zoom never stalls the UI.
+struct Footprint {
+    first: usize,
+    weights: [u16; 9],
+    count: usize,
+}
+
+impl Footprint {
+    fn new(center: f64, width: f64, dimension: usize) -> Self {
+        let span = width.clamp(1., 8.);
+        let left = (center - span * 0.5).clamp(0., (dimension as f64 - span).max(0.));
+        let first = left.floor() as usize;
+        let mut weights = [0; 9];
+        let mut previous = 0;
+        let mut count = 0;
+        for (i, w) in weights.iter_mut().enumerate() {
+            let cumulative = (((first + i + 1) as f64 - left) * 256. / span).round().min(256.) as u16;
+            *w = cumulative - previous;
+            count += 1;
+            if cumulative == 256 {
+                break;
+            }
+            previous = cumulative;
+        }
+        Self { first, weights, count }
+    }
+
+    fn taps(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
+        self.weights.iter().take(self.count).enumerate().map(|(i, w)| (self.first + i, u32::from(*w)))
+    }
+}
+
+fn filtered_backdrop(
+    back: &mut figcraft_render::Pixmap,
+    source: &egui::ColorImage,
+    page: (f64, f64),
+    view: (f64, f64),
+    offset: (f64, f64),
+    origin: (f64, f64),
+    step: (f64, f64),
+    pad: u32,
+) -> Option<()> {
+    let [sw, sh] = source.size;
+    let (sx, sy) = (sw as f64 / page.0, sh as f64 / page.1);
+    let stride = back.width() as usize;
+    let center = |i: usize| i as f64 - pad as f64 + 0.5;
+    let xs: Vec<_> = (0..stride)
+        .map(|i| {
+            let x = origin.0 + center(i) * step.0;
+            (0. <= x && x < view.0).then(|| Footprint::new((offset.0 + x) * sx, step.0 * sx, sw))
+        })
+        .collect();
+    for (j, row) in back.data_mut().chunks_exact_mut(stride * 4).enumerate() {
+        let y = origin.1 + center(j) * step.1;
+        if y < 0. || y >= view.1 {
+            continue;
+        }
+        let ys = Footprint::new((offset.1 + y) * sy, step.1 * sy, sh);
+        for (dst, x) in row.chunks_exact_mut(4).zip(&xs) {
+            let Some(xs) = x else { continue };
+            let mut sum = [0u32; 3];
+            for (iy, wy) in ys.taps() {
+                for (ix, wx) in xs.taps() {
+                    let c = sample_interior(source, ix, iy);
+                    if c.a() != 255 {
+                        return None;
+                    }
+                    let weight = wx * wy;
+                    sum[0] += weight * u32::from(c.r());
+                    sum[1] += weight * u32::from(c.g());
+                    sum[2] += weight * u32::from(c.b());
+                }
+            }
+            let [r, g, b] = sum.map(|v| ((v + 32768) >> 16) as u8);
+            dst.copy_from_slice(&[r, g, b, 255]);
+        }
+    }
+    Some(())
 }
 
 // The renderer rounds the allocation up. A fractional right/bottom edge
@@ -453,6 +577,57 @@ mod tests {
                 assert!(surface.foreground.unwrap().node(bar).unwrap().effects.is_empty());
                 assert_eq!(light.r(), light.g());
             }
+        }
+    }
+
+    #[test]
+    fn progressive_scroll_preserves_the_sharp_end_in_both_directions() {
+        let mut doc = Document::new("Blur");
+        let page = doc.first_page().unwrap();
+        let bar = doc.create(page, NodeKind::Frame, "Header", 0., 0., 400., 80.).unwrap();
+        let mut header = Header {
+            id: bar,
+            origin: (0., 0.),
+            width: 400.,
+            height: 80.,
+            kind: Patch::Backdrop,
+            source: Some(Arc::new(egui::ColorImage::filled([400, 400], Color32::WHITE))),
+            texture: None,
+        };
+        for (start_radius, radius, top, bottom) in [(0., 32., 0, 255), (32., 0., 255, 0)] {
+            let blur = Blur { start_radius, radius, blur_type: figcraft_doc::BlurType::Progressive, start: (0.5, 0.25), end: (0.5, 0.75) };
+            doc.node_mut(bar).unwrap().effects = vec![Effect { kind: EffectKind::BackgroundBlur(blur), visible: true }];
+            let img = header.sample(&doc, (400., 400.), (400., 200.), (0., 25.), 2.).unwrap();
+            assert_eq!(img[(100, 4)].a(), top);
+            assert_eq!(img[(100, 35)].a(), bottom);
+        }
+    }
+
+    #[test]
+    fn slow_scroll_does_not_flash_thin_lines_under_progressive_blur() {
+        let mut doc = Document::new("Scroll");
+        let page = doc.first_page().unwrap();
+        let bar = doc.create(page, NodeKind::Frame, "Header", 0., 0., 160., 60.).unwrap();
+        let mut header = Header { id: bar, origin: (0., 0.), width: 160., height: 60., kind: Patch::Backdrop, source: None, texture: None };
+        for horizontal in [false, true] {
+            let mut src = egui::ColorImage::filled([400, 400], Color32::WHITE);
+            for (i, c) in src.pixels.iter_mut().enumerate() {
+                if (if horizontal { i % 400 } else { i / 400 }) % 2 == 0 {
+                    *c = Color32::BLACK;
+                }
+            }
+            header.source = Some(Arc::new(src));
+            let blur = Blur { start_radius: 80., radius: 0., blur_type: figcraft_doc::BlurType::Progressive, ..Default::default() };
+            doc.node_mut(bar).unwrap().effects = vec![Effect { kind: EffectKind::BackgroundBlur(blur), visible: true }];
+            let mut samples = Vec::new();
+            for i in 0..=8 {
+                let delta = i as f64 / 4.;
+                let offset = if horizontal { (delta, 0.) } else { (0., delta) };
+                let img = header.sample(&doc, (400., 400.), (200., 200.), offset, 2.).unwrap();
+                samples.push(img[(40, 10)].r());
+            }
+            eprintln!("horizontal={horizontal} {samples:?}");
+            assert!(samples.iter().all(|v| v.abs_diff(127) <= 5), "{samples:?}");
         }
     }
 

@@ -488,6 +488,8 @@ pub fn specs() -> Vec<CommandSpec> {
         }),
         spec!("effect.copy", "Copy effect", "{id?, index? (default the top effect)}", false, effect_copy),
         spec!("effect.paste", "Paste effect", "{ids?, index? (replace the effect there; without: add one)}", true, effect_paste),
+        spec!("grid.copy", "Copy layout grid", "{id?, index? (default top), all? (copy the whole list)}", false, props::grid_copy),
+        spec!("grid.paste", "Paste layout grid", "{ids?, index? (replace this grid, otherwise append)}", true, props::grid_paste),
         spec!("grid.add", "Add layout grid", "{ids?, grid? {kind: grid|columns|rows, ..}}", true, |s, p| {
             let g: LayoutGrid = parse("grid.add", p, "grid")?.unwrap_or_default();
             for id in req_targets("grid.add", s, p)? {

@@ -8,6 +8,9 @@
 name = "English"
 
 [ui]
+"Copy layout grid" = "Copy layout grid"
+"Paste layout grid" = "Paste layout grid"
+"Copy all layout grids" = "Copy all layout grids"
 "Choose grid dimensions" = "Choose grid dimensions"
 "Close grid tracks" = "Close grid tracks"
 "Create grid" = "Create grid"

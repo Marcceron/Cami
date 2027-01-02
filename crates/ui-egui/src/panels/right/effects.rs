@@ -1,4 +1,4 @@
-use super::menu::{context_popup, menu_check, menu_icon_item, menu_item, menu_popup, row, row_context_menu, row_rect, row_target};
+use super::menu::{context_popup, menu_check, menu_icon_item, menu_item, menu_popup, row, row_context_menu, row_target};
 use super::{
     Blur, BlurType, Document, Effect, EffectKind, FieldEdit, FigApp, Glass, GridAlign, GridKind, Icon, Id, LayoutGrid, Lead, ListDrag,
     MAX_BLUR_RADIUS, NodeId, Noise, NoiseMode, Paint, Sense, Shadow, StyleSlot, Texture, Ui, VariableType, common, icons, json, move_flags,
@@ -414,7 +414,22 @@ pub(super) fn grids(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId
     let ids = sel.to_vec();
     let list = common(doc, sel, |n| n.grids.clone());
     let empty = list.as_ref().is_none_or(|l| l.is_empty());
-    if let Some(i) = widgets::section_header(ui, tr("Layout grid"), &[(Icon::Styles, tr("Styles")), (Icon::Plus, tr("Add layout grid"))], empty) {
+    let (clicked, section) =
+        widgets::section_header_resp(ui, tr("Layout grid"), &[(Icon::Styles, tr("Styles")), (Icon::Plus, tr("Add layout grid"))], empty);
+    let can_paste = !app.session.clipboard.grids.is_empty();
+    if !empty || can_paste {
+        context_popup(&section).show(|ui| {
+            if !empty && menu_item(ui, tr("Copy all layout grids"), "") {
+                crate::property_rows::copy_grids(app, &ids);
+                ui.close();
+            }
+            if can_paste && menu_item(ui, tr("Paste layout grid"), "") {
+                app.run("grid.paste", json!({"ids":ids}));
+                ui.close();
+            }
+        });
+    }
+    if let Some(i) = clicked {
         if i == 1 {
             app.run("grid.add", json!({"ids": ids}));
         } else {
@@ -429,7 +444,8 @@ pub(super) fn grids(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId
     for (i, g) in list.iter().enumerate().rev() {
         let open_id = Id::unique(("grid_open", i));
         let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
-        let header = row_rect(ui, 32.0, |ui| {
+        let highlight = crate::property_rows::fill(app, PropertyKind::Grid, i, crate::theme::Tokens::get(ui.ctx()).selected_row);
+        let header = row_target(ui, 32., highlight, |ui| {
             if icons::button(ui, Icon::Grid, 24.0, open, tr("Layout grid settings")).clicked() {
                 open = !open;
                 ui.data_mut(|d| d.insert_temp(open_id, open));
@@ -466,17 +482,33 @@ pub(super) fn grids(app: &mut FigApp, ui: &mut Ui, doc: &Document, sel: &[NodeId
                 removed = Some(i);
             }
         });
+        crate::property_rows::row(app, &header, PropertyKind::Grid, i, &ids);
+        let header = header.rect;
+        row_context_menu(ui, header, Id::unique(("grid_row_menu", i))).show(|ui| {
+            if menu_item(ui, tr("Copy layout grid"), "") {
+                crate::property_rows::copy(app, PropertyKind::Grid, i, &ids);
+                ui.close();
+            }
+            if can_paste && menu_item(ui, tr("Paste layout grid"), "") {
+                app.run("grid.paste", json!({"ids":ids,"index":i}));
+                ui.close();
+            }
+        });
         if open {
             grid_settings(app, ui, &ids, &list, i, g);
         }
-        drag.row(ui, i, header, header.with_max_y(ui.cursor().min.y.max(header.max.y)), || grid_label(g));
+        if drag.row_clicked(ui, i, header, header.with_max_y(ui.cursor().min.y.max(header.max.y)), || grid_label(g)) {
+            crate::property_rows::click(app, PropertyKind::Grid, i, &ids, header);
+        }
     }
     if let Some((from, to)) = drag.finish(ui) {
         app.run("grid.move", json!({"ids": ids, "from": from, "to": to}));
+        crate::property_rows::follow(app, PropertyKind::Grid, from, Some(to));
         move_flags(ui, "grid_open", list.len(), from, to);
     }
     // Open settings stay with their grids, or go with theirs.
     if let Some(i) = removed {
+        crate::property_rows::follow(app, PropertyKind::Grid, i, None);
         remove_flags(ui, "grid_open", list.len(), i);
     }
 }
